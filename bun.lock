@@ -1,0 +1,18 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "auto-image-injector",
+      "devDependencies": {
+        "lumiverse-spindle-types": "0.6.84",
+        "typescript": "5.7.3",
+      },
+    },
+  },
+  "packages": {
+    "lumiverse-spindle-types": ["lumiverse-spindle-types@0.6.84", "", {}, "sha512-nlrKYn8fkSPsrOnlpjYmGcAVY50H7N6WFOF5MzlvJa9ZbQSWGRU1fNhMGjAnInlQJA5QJuN99muuewe2tVe9EQ=="],
+
+    "typescript": ["typescript@5.7.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-84MVSjMEHP+FQRPy3pX9sTVV/INIex71s9TL2Gm5FG/WG1SqXeKyZ0k7/blY/4FdOzI12CBy1vGc4og/eus0fw=="],
+  }
+}
