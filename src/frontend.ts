@@ -273,12 +273,6 @@ function normalizeMimeType(name: string, mimeType: string): string {
   return byExtension[extension] ?? value;
 }
 
-function makeRequestId(): string {
-  const cryptoApi = globalThis.crypto;
-  if (cryptoApi && typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
-  return `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
 export function setup(ctx: SpindleFrontendContext) {
   const removeStyle = ctx.dom.addStyle(CSS);
   const tab = ctx.ui.registerDrawerTab({
@@ -305,6 +299,15 @@ export function setup(ctx: SpindleFrontendContext) {
   let statusOverride: { message: string; tone: StatusTone } | null = null;
   let statusTimer: number | null = null;
   const pendingUploads = new Map<string, PendingUpload>();
+  let fallbackRequestCounter = 0;
+
+  function makeRequestId(): string {
+    if (ctx.uuid && (ctx.host?.capabilities?.["frontend-uuid-v1"] ?? 0) >= 1) {
+      return ctx.uuid.v4();
+    }
+    fallbackRequestCounter += 1;
+    return `req-${Date.now().toString(36)}-${fallbackRequestCounter.toString(36)}`;
+  }
 
   const root = element("div", "aii-root");
   const hero = element("div", "aii-hero");

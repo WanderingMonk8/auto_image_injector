@@ -259,12 +259,6 @@ function normalizeMimeType(name, mimeType) {
   };
   return byExtension[extension] ?? value;
 }
-function makeRequestId() {
-  const cryptoApi = globalThis.crypto;
-  if (cryptoApi && typeof cryptoApi.randomUUID === "function")
-    return cryptoApi.randomUUID();
-  return `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
 function setup(ctx) {
   const removeStyle = ctx.dom.addStyle(CSS);
   const tab = ctx.ui.registerDrawerTab({
@@ -290,6 +284,14 @@ function setup(ctx) {
   let statusOverride = null;
   let statusTimer = null;
   const pendingUploads = new Map;
+  let fallbackRequestCounter = 0;
+  function makeRequestId() {
+    if (ctx.uuid && (ctx.host?.capabilities?.["frontend-uuid-v1"] ?? 0) >= 1) {
+      return ctx.uuid.v4();
+    }
+    fallbackRequestCounter += 1;
+    return `req-${Date.now().toString(36)}-${fallbackRequestCounter.toString(36)}`;
+  }
   const root = element("div", "aii-root");
   const hero = element("div", "aii-hero");
   hero.append(element("div", "aii-title", "Reference images"), element("div", "aii-sub", "A random saved image is rotated into every message."));

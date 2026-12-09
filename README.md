@@ -82,6 +82,7 @@ Storage, drawer tabs, toasts, and frontend/backend messaging are free-tier Spind
 - Most provider APIs accept inline images as data plus a MIME type and do not forward a filename. The randomized filename is carried on the injected image part and shown in the panel; the image bytes the model receives are unchanged.
 - Rotation order is kept in memory to keep it fast. Reloading the extension or restarting Lumiverse reshuffles the cycle; the library itself is unchanged.
 - The on/off switch and saved images are independent. Images can remain saved while injection is off.
+- Frontend request IDs use `ctx.uuid.v4()` when the host provides `frontend-uuid-v1`, with a non-crypto fallback for older hosts. This keeps uploads working over plain HTTP/LAN, where browser `crypto.randomUUID()` is unavailable.
 - The extension targets Lumiverse 1.2.0 or newer.
 
 ## Development
@@ -104,6 +105,7 @@ Commit the built `dist/` files before publishing, because Lumiverse installs the
 
 ## Version history
 
+- **1.2.1** — Replaced direct frontend `crypto.randomUUID()` usage with `ctx.uuid.v4()` and a non-crypto fallback, fixing the blocked frontend capability error and HTTP/LAN compatibility.
 - **1.2.0** — Added a multi-image library (up to 20 images), random rotation through a shuffled cycle, multi-file uploads, per-image removal, and automatic migration of the previous single-image layout.
 - **1.1.0** — Added a fresh random filename for every injected image, preserving the saved image's extension, plus a panel label showing the most recent injected filename.
 - **1.0.0** — Initial release: upload, persistent per-user storage, on/off switch, drawer panel, and pre-generation image injection.
