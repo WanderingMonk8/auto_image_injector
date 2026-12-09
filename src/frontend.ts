@@ -129,6 +129,11 @@ const CSS = `
 .aii-status[data-tone="error"] { color: #ef4444; }
 .aii-status[data-tone="error"] .aii-dot { background: #ef4444; }
 .aii-status[data-tone="busy"] .aii-dot { background: var(--aii-accent); animation: aii-pulse 1s ease-in-out infinite; }
+.aii-last-injected {
+  font-size: 10.5px; color: var(--lumiverse-text-dim, #777);
+  overflow-wrap: anywhere; word-break: break-word;
+}
+.aii-last-injected[hidden] { display: none; }
 .aii-note { font-size: 10.5px; color: var(--lumiverse-text-dim, #777); }
 .aii-note strong { color: var(--lumiverse-text-muted, #999); font-weight: 600; }
 @keyframes aii-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
@@ -330,15 +335,19 @@ export function setup(ctx: SpindleFrontendContext) {
   const statusText = element("span", "", "");
   status.append(statusDot, statusText);
 
-  const note = element("div", "aii-note");
-  note.append(
-    document.createTextNode("The image is attached to the model request at send time. It is not written into the "),
-    element("strong", "", "chat transcript"),
-    document.createTextNode(". Use a vision-capable model."),
-  );
+  const lastInjected = element("div", "aii-last-injected");
+  lastInjected.hidden = true;
 
-  root.append(hero, banner, toggleCard, drop, actions, status, note);
+  const note = element("div", "aii-note");
+  note.textContent =
+    "Sent with the model request at send time (not saved as a chat attachment). Each injection gets a fresh random filename. Use a vision-capable model.";
+
+  root.append(hero, banner, toggleCard, drop, actions, status, lastInjected, note);
   tab.root.replaceChildren(root);
+
+  function imageKey(value: InjectorState): string {
+    return `${value.hasImage ? "1" : "0"}:${value.filename ?? ""}:${value.sizeBytes}`;
+  }
 
   type StatusTone = "idle" | "active" | "warn" | "error" | "busy";
 
@@ -407,6 +416,8 @@ export function setup(ctx: SpindleFrontendContext) {
       previewWrap.hidden = true;
       filename.textContent = "";
       filesize.textContent = "";
+      lastInjected.hidden = true;
+      lastInjected.textContent = "";
     }
 
     banner.hidden = state.permissions.interceptor;
@@ -554,7 +565,8 @@ export function setup(ctx: SpindleFrontendContext) {
     if (!message || typeof message !== "object" || typeof message.type !== "string") return;
 
     switch (message.type) {
-      case "state":
+      case "state": {
+        const previousKey = imageKey(state);
         state = message.state;
         busy = false;
         statusOverride = null;
@@ -562,7 +574,16 @@ export function setup(ctx: SpindleFrontendContext) {
           window.clearTimeout(statusTimer);
           statusTimer = null;
         }
+        if (imageKey(state) !== previousKey) {
+          lastInjected.hidden = true;
+          lastInjected.textContent = "";
+        }
         render();
+        break;
+      }
+      case "injected":
+        lastInjected.textContent = `Last injected as ${message.filename}`;
+        lastInjected.hidden = false;
         break;
       case "error":
         busy = false;

@@ -44,6 +44,7 @@ export type FrontendRequest =
 /** Messages sent from the backend to the frontend. */
 export type BackendMessage =
   | { type: "state"; state: InjectorState }
+  | { type: "injected"; filename: string }
   | { type: "request_started"; operation: "upload" | "remove" | "toggle" }
   | { type: "error"; message: string }
   | { type: "permissions"; interceptor: boolean };

@@ -8,6 +8,7 @@ Upload an image once, flip the switch on, and every message you submit for an as
 
 - **Upload once** — PNG, JPG, WebP, GIF, or AVIF, up to 10 MB.
 - **On/off switch** — injection is disabled by default and can be toggled at any time.
+- **Fresh filename per message** — every injected image gets a new random basename while keeping the saved file's extension.
 - **Drag and drop** — drop an image onto the panel, or use the native file picker.
 - **Preview and replace** — see the saved image, its filename, and its size in the drawer panel.
 - **Per-user storage** — each Lumiverse account keeps its own saved image.
@@ -36,7 +37,8 @@ The extension registers a backend pre-generation interceptor. On every generatio
 
 1. Loads the current user's saved image and on/off state.
 2. Finds the newest user chat turn in the assembled prompt.
-3. Appends the image as a multipart `image` part to that turn before the request reaches the LLM.
+3. Generates a fresh random filename for this injection, preserving the saved image's extension (for example `reference-8f3ac1b2d4.png`).
+4. Appends the image as a multipart `image` part, labeled with that filename, to the user turn before the request reaches the LLM.
 
 The image is therefore sent through the same path as a normal multimodal attachment. Regenerations, swipes, continues, and impersonations that include the latest user turn receive it too.
 
@@ -70,6 +72,7 @@ Storage, drawer tabs, toasts, and frontend/backend messaging are free-tier Spind
 - The selected model must support image input. Text-only models may reject the request or ignore the image depending on the provider.
 - A very large image increases request size and latency. 10 MB is the upload limit; smaller reference images generally work better.
 - The extension injects into the newest user turn present in the prompt. If a generation contains no user turn, nothing is injected.
+- Most provider APIs accept inline images as data plus a MIME type and do not forward a filename. The randomized filename is carried on the injected image part and shown in the panel; the image bytes the model receives are unchanged.
 - The on/off switch and saved image are independent. An image can remain saved while injection is off.
 - The extension targets Lumiverse 1.2.0 or newer.
 
@@ -93,4 +96,5 @@ Commit the built `dist/` files before publishing, because Lumiverse installs the
 
 ## Version history
 
+- **1.1.0** — Added a fresh random filename for every injected image, preserving the saved image's extension, plus a panel label showing the most recent injected filename.
 - **1.0.0** — Initial release: upload, persistent per-user storage, on/off switch, drawer panel, and pre-generation image injection.

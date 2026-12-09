@@ -1,6 +1,6 @@
 {
   "name": "auto-image-injector",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Lumiverse extension that saves one reference image and injects it into every outgoing user message.",

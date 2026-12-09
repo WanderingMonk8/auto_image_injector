@@ -148,6 +148,22 @@ function contentParts(content) {
   }
   return [];
 }
+function imageExtension(user) {
+  const original = user.config.filename ?? "";
+  const dot = original.lastIndexOf(".");
+  if (dot > 0 && dot < original.length - 1) {
+    const fromFilename = original.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (fromFilename)
+      return fromFilename;
+  }
+  const mime = (user.config.mimeType ?? "image/png").toLowerCase();
+  const fromMime = (mime.split("/")[1] ?? "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
+  return fromMime || "png";
+}
+function randomInjectedFilename(user) {
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  return `reference-${id}.${imageExtension(user)}`;
+}
 async function handleInterceptor(messages, context) {
   try {
     const user = await loadUser(context.userId);
@@ -161,13 +177,20 @@ async function handleInterceptor(messages, context) {
     const alreadyInjected = parts.some((part) => part.type === "image" && part.data === user.base64);
     if (alreadyInjected)
       return messages;
+    const injectedFilename = randomInjectedFilename(user);
     const imagePart = {
       type: "image",
       data: user.base64,
-      mime_type: isAllowedImageMimeType(user.config.mimeType) ? user.config.mimeType : "image/png"
+      mime_type: isAllowedImageMimeType(user.config.mimeType) ? user.config.mimeType : "image/png",
+      filename: injectedFilename
     };
     const next = messages.slice();
     next[targetIndex] = { ...target, content: [...parts, imagePart] };
+    if (!context.isDryRun) {
+      const payload = { type: "injected", filename: injectedFilename };
+      spindle.sendToFrontend(payload, context.userId);
+      spindle.log.info(`Injected reference image as "${injectedFilename}".`);
+    }
     return next;
   } catch (error) {
     spindle.log.warn(`Image injection skipped: ${error instanceof Error ? error.message : String(error)}`);

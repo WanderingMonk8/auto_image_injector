@@ -195,6 +195,28 @@ function contentParts(content: LlmMessageDTO["content"]): LlmMessagePartDTO[] {
   return [];
 }
 
+function imageExtension(user: UserRecord): string {
+  const original = user.config.filename ?? "";
+  const dot = original.lastIndexOf(".");
+  if (dot > 0 && dot < original.length - 1) {
+    const fromFilename = original
+      .slice(dot + 1)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    if (fromFilename) return fromFilename;
+  }
+
+  const mime = (user.config.mimeType ?? "image/png").toLowerCase();
+  const fromMime = (mime.split("/")[1] ?? "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
+  return fromMime || "png";
+}
+
+/** New random basename for every injection, preserving the saved image's extension. */
+function randomInjectedFilename(user: UserRecord): string {
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  return `reference-${id}.${imageExtension(user)}`;
+}
+
 async function handleInterceptor(
   messages: LlmMessageDTO[],
   context: InterceptorContextDTO,
@@ -213,16 +235,28 @@ async function handleInterceptor(
     );
     if (alreadyInjected) return messages;
 
-    const imagePart: LlmMessagePartDTO = {
-      type: "image",
+    const injectedFilename = randomInjectedFilename(user);
+    const imagePart = {
+      type: "image" as const,
       data: user.base64,
       mime_type: isAllowedImageMimeType(user.config.mimeType)
         ? user.config.mimeType
         : "image/png",
+      // Extra metadata carried with the injected part. Provider adapters keep
+      // their own wire shape, but this keeps a per-message random label visible
+      // to the host and any future filename-aware transport.
+      filename: injectedFilename,
     };
 
     const next = messages.slice();
     next[targetIndex] = { ...target, content: [...parts, imagePart] };
+
+    if (!context.isDryRun) {
+      const payload: BackendMessage = { type: "injected", filename: injectedFilename };
+      spindle.sendToFrontend(payload, context.userId);
+      spindle.log.info(`Injected reference image as "${injectedFilename}".`);
+    }
+
     return next;
   } catch (error) {
     spindle.log.warn(
