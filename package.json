@@ -1,9 +1,9 @@
 {
   "name": "auto-image-injector",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Lumiverse extension that saves one reference image and injects it into every outgoing user message.",
+  "description": "Lumiverse extension that saves up to 20 reference images and rotates one into every outgoing user message.",
   "scripts": {
     "build": "bun run build:backend && bun run build:frontend",
     "build:backend": "bun build src/backend.ts --outfile dist/backend.js --target bun --format esm",

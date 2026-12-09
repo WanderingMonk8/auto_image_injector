@@ -1,18 +1,18 @@
 # Auto Image Injector
 
-A [Lumiverse](https://lumiverse.chat/) extension that saves one reference image and automatically sends it with every user message.
+A [Lumiverse](https://lumiverse.chat/) extension that saves up to 20 reference images and automatically rotates one into every user message.
 
-Upload an image once, flip the switch on, and every message you submit for an assistant reply carries that image as a vision attachment. Useful for character references, style anchors, scene sheets, or any image you want the model to keep in view.
+Build a small reference library, flip the switch on, and each message you submit for an assistant reply carries one randomly rotated image as a vision attachment. Useful for character references, style anchors, scene sheets, or any image you want the model to keep in view.
 
 ## Features
 
-- **Upload once** — PNG, JPG, WebP, GIF, or AVIF, up to 10 MB.
+- **Save up to 20 images** — PNG, JPG, WebP, GIF, or AVIF, up to 10 MB each.
+- **Random rotation** — each message uses the next image from a shuffled cycle, so every saved image is used once per cycle and the same image is not repeated back-to-back.
+- **Fresh filename per message** — every injected image gets a new random basename while keeping the selected file's extension.
 - **On/off switch** — injection is disabled by default and can be toggled at any time.
-- **Fresh filename per message** — every injected image gets a new random basename while keeping the saved file's extension.
-- **Drag and drop** — drop an image onto the panel, or use the native file picker.
-- **Preview and replace** — see the saved image, its filename, and its size in the drawer panel.
-- **Per-user storage** — each Lumiverse account keeps its own saved image.
-- **Persistent** — the image survives page refreshes, app restarts, extension updates, and even uninstall/reinstall of the extension.
+- **Manage the library** — add multiple images at once, drag and drop, preview thumbnails, and remove individual images.
+- **Per-user storage** — each Lumiverse account keeps its own image library.
+- **Persistent** — images survive page refreshes, app restarts, extension updates, and even uninstall/reinstall of the extension.
 
 ## Install
 
@@ -25,9 +25,9 @@ https://github.com/WanderingMonk8/auto_image_injector
 Then:
 
 1. Open **Extensions** in Lumiverse and enable **Auto Image Injector**.
-2. Grant the **Interceptor** permission. Without it, the image can be saved but cannot be injected into generations.
+2. Grant the **Interceptor** permission. Without it, images can be saved but cannot be injected into generations.
 3. Open the **Auto Image Injector** tab in the left drawer.
-4. Upload an image, then turn on **Auto-inject**.
+4. Add up to 20 images, then turn on **Auto-inject**.
 
 For local development, place or clone the repository under Lumiverse's `data/extensions/` directory and use **Extensions → Add Extension → Import Local**.
 
@@ -35,29 +35,36 @@ For local development, place or clone the repository under Lumiverse's `data/ext
 
 The extension registers a backend pre-generation interceptor. On every generation, it:
 
-1. Loads the current user's saved image and on/off state.
+1. Loads the current user's image library and on/off state.
 2. Finds the newest user chat turn in the assembled prompt.
-3. Generates a fresh random filename for this injection, preserving the saved image's extension (for example `reference-8f3ac1b2d4.png`).
-4. Appends the image as a multipart `image` part, labeled with that filename, to the user turn before the request reaches the LLM.
+3. Picks the next image from a shuffled rotation cycle. Each saved image is used once per cycle, and the cycle reshuffles when exhausted.
+4. Generates a fresh random filename for the selected image, preserving its extension (for example `reference-8f3ac1b2d4.png`).
+5. Appends the image as a multipart `image` part, labeled with that filename, to the user turn before the request reaches the LLM.
 
-The image is therefore sent through the same path as a normal multimodal attachment. Regenerations, swipes, continues, and impersonations that include the latest user turn receive it too.
+If the prompt already contains the selected image, the interceptor advances to another image in the cycle instead of duplicating it.
+
+Images are sent through the same path as a normal multimodal attachment. Regenerations, swipes, continues, and impersonations that include the latest user turn receive one too.
 
 The image is **not** written into the chat transcript as a stored message attachment. It is added to the model request at send time. Chat history, exports, and other clients will not show an attachment bubble.
 
 ## Storage
 
-The saved image and its settings live in Lumiverse's per-user extension storage:
+The image library and its settings live in Lumiverse's per-user extension storage:
 
 ```text
 {DATA_DIR}/users/{userId}/extensions/auto_image_injector/
-├── config.json    # enabled flag, filename, MIME type, size
-├── image.b64      # base64 image payload (no data URL prefix)
-└── preview.txt    # small data URL used by the drawer preview
+├── config.json                     # enabled flag
+├── images.json                     # metadata for up to 20 images
+└── images/
+    ├── <image-id>.b64              # base64 image payload (no data URL prefix)
+    └── <image-id>.preview.txt      # small data URL used by the drawer preview
 ```
 
-Because this directory is outside the installed extension's own folder, removing and reinstalling the extension does not delete the saved image. Reloading the page or restarting Lumiverse does not affect it either.
+Because this directory is outside the installed extension's own folder, removing and reinstalling the extension does not delete the library. Reloading the page or restarting Lumiverse does not affect it either.
 
-The extension has no other storage and does not add the image to Lumiverse's shared image gallery.
+An existing 1.0/1.1 single image is migrated automatically into the new library on first load.
+
+The extension has no other storage and does not add images to Lumiverse's shared image gallery.
 
 ## Permissions
 
@@ -70,10 +77,11 @@ Storage, drawer tabs, toasts, and frontend/backend messaging are free-tier Spind
 ## Notes and limitations
 
 - The selected model must support image input. Text-only models may reject the request or ignore the image depending on the provider.
-- A very large image increases request size and latency. 10 MB is the upload limit; smaller reference images generally work better.
+- A very large image increases request size and latency. 10 MB is the per-image upload limit and 20 images is the library limit; smaller reference images generally work better.
 - The extension injects into the newest user turn present in the prompt. If a generation contains no user turn, nothing is injected.
 - Most provider APIs accept inline images as data plus a MIME type and do not forward a filename. The randomized filename is carried on the injected image part and shown in the panel; the image bytes the model receives are unchanged.
-- The on/off switch and saved image are independent. An image can remain saved while injection is off.
+- Rotation order is kept in memory to keep it fast. Reloading the extension or restarting Lumiverse reshuffles the cycle; the library itself is unchanged.
+- The on/off switch and saved images are independent. Images can remain saved while injection is off.
 - The extension targets Lumiverse 1.2.0 or newer.
 
 ## Development
@@ -96,5 +104,6 @@ Commit the built `dist/` files before publishing, because Lumiverse installs the
 
 ## Version history
 
+- **1.2.0** — Added a multi-image library (up to 20 images), random rotation through a shuffled cycle, multi-file uploads, per-image removal, and automatic migration of the previous single-image layout.
 - **1.1.0** — Added a fresh random filename for every injected image, preserving the saved image's extension, plus a panel label showing the most recent injected filename.
 - **1.0.0** — Initial release: upload, persistent per-user storage, on/off switch, drawer panel, and pre-generation image injection.

@@ -1,11 +1,11 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Auto Image Injector",
   "identifier": "auto_image_injector",
   "author": "WanderingMonk8",
   "github": "https://github.com/WanderingMonk8/auto_image_injector",
   "homepage": "https://github.com/WanderingMonk8/auto_image_injector",
-  "description": "Save one reference image and automatically send it with every user message, so vision-capable models always see it.",
+  "description": "Save up to 20 reference images and rotate one into every user message, so vision-capable models always see a reference.",
   "permissions": ["interceptor"],
   "entry_backend": "dist/backend.js",
   "entry_frontend": "dist/frontend.js",

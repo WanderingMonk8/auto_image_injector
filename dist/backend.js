@@ -1,6 +1,7 @@
 // @bun
 // src/shared.ts
 var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+var MAX_IMAGES = 20;
 var ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
@@ -14,34 +15,51 @@ function isAllowedImageMimeType(value) {
 
 // src/backend.ts
 var CONFIG_PATH = "config.json";
-var IMAGE_PATH = "image.b64";
-var PREVIEW_PATH = "preview.txt";
+var MANIFEST_PATH = "images.json";
+var IMAGE_DIR = "images";
+var LEGACY_IMAGE_PATH = "image.b64";
+var LEGACY_PREVIEW_PATH = "preview.txt";
 var MAX_PREVIEW_LENGTH = 600000;
+var MAX_BASE64_CACHE = 4;
 var DEFAULT_CONFIG = {
   enabled: false,
-  hasImage: false,
-  filename: null,
-  mimeType: null,
-  sizeBytes: 0,
   updatedAt: 0
 };
 var cache = new Map;
+var base64Cache = new Map;
+var rotation = new Map;
+var lastPicked = new Map;
+var userLocks = new Map;
+function cacheKey(userId, imageId) {
+  return `${userId}:${imageId}`;
+}
+function withUserLock(userId, task) {
+  const previous = userLocks.get(userId) ?? Promise.resolve();
+  const run = previous.then(task, task);
+  userLocks.set(userId, run.catch(() => {
+    return;
+  }));
+  return run;
+}
 function normalizeConfig(raw) {
   return {
     enabled: raw?.enabled === true,
-    hasImage: raw?.hasImage === true,
-    filename: typeof raw?.filename === "string" && raw.filename ? raw.filename : null,
-    mimeType: typeof raw?.mimeType === "string" && raw.mimeType ? raw.mimeType : null,
-    sizeBytes: typeof raw?.sizeBytes === "number" && Number.isFinite(raw.sizeBytes) && raw.sizeBytes > 0 ? Math.round(raw.sizeBytes) : 0,
     updatedAt: typeof raw?.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
   };
 }
-async function readConfig(userId) {
+async function readRawConfig(userId) {
   try {
-    const raw = await spindle.userStorage.getJson(CONFIG_PATH, {
+    return await spindle.userStorage.getJson(CONFIG_PATH, {
       fallback: {},
       userId
     });
+  } catch {
+    return {};
+  }
+}
+async function readConfig(userId) {
+  try {
+    const raw = await readRawConfig(userId);
     return normalizeConfig(raw);
   } catch (error) {
     spindle.log.warn(`Could not read config: ${error instanceof Error ? error.message : String(error)}`);
@@ -56,27 +74,251 @@ function base64Size(base64) {
   const padding = clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0;
   return Math.max(0, Math.floor(clean.length * 3 / 4) - padding);
 }
+function isSafeImageId(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value);
+}
 function sanitizeFilename(value, fallback) {
   if (typeof value !== "string")
     return fallback;
   const cleaned = value.replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim().slice(0, 160);
   return cleaned || fallback;
 }
-function publicState(user) {
+function extensionFromMime(mime) {
+  const value = typeof mime === "string" ? mime.toLowerCase() : "image/png";
+  const sub = (value.split("/")[1] ?? "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
+  return sub || "png";
+}
+function imagePath(imageId) {
+  return `${IMAGE_DIR}/${imageId}.b64`;
+}
+function previewPath(imageId) {
+  return `${IMAGE_DIR}/${imageId}.preview.txt`;
+}
+function normalizeStoredImage(raw) {
+  if (!raw || typeof raw !== "object")
+    return null;
+  const value = raw;
+  if (!isSafeImageId(value.id))
+    return null;
+  const mimeType = typeof value.mimeType === "string" && isAllowedImageMimeType(value.mimeType) ? value.mimeType.toLowerCase() : "image/png";
+  return {
+    id: value.id,
+    filename: sanitizeFilename(value.filename, `reference-image.${extensionFromMime(mimeType)}`),
+    mimeType,
+    sizeBytes: typeof value.sizeBytes === "number" && Number.isFinite(value.sizeBytes) && value.sizeBytes > 0 ? Math.round(value.sizeBytes) : 0,
+    addedAt: typeof value.addedAt === "number" && Number.isFinite(value.addedAt) ? value.addedAt : 0
+  };
+}
+function normalizeManifest(raw) {
+  const source = raw?.images;
+  if (!Array.isArray(source))
+    return [];
+  const seen = new Set;
+  const images = [];
+  for (const entry of source) {
+    const image = normalizeStoredImage(entry);
+    if (!image || seen.has(image.id))
+      continue;
+    seen.add(image.id);
+    images.push(image);
+    if (images.length >= MAX_IMAGES)
+      break;
+  }
+  return images;
+}
+async function readManifest(userId) {
+  try {
+    const exists = await spindle.userStorage.exists(MANIFEST_PATH, userId);
+    if (!exists)
+      return null;
+    const raw = await spindle.userStorage.getJson(MANIFEST_PATH, {
+      fallback: { images: [] },
+      userId
+    });
+    return normalizeManifest(raw);
+  } catch (error) {
+    spindle.log.warn(`Could not read image manifest: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  }
+}
+async function persistManifest(userId, images) {
+  await spindle.userStorage.setJson(MANIFEST_PATH, { images: images.slice(0, MAX_IMAGES) }, { indent: 2, userId });
+}
+async function readOptional(path, userId) {
+  try {
+    return await spindle.userStorage.read(path, userId);
+  } catch {
+    return null;
+  }
+}
+async function readPreview(userId, imageId) {
+  if (!isSafeImageId(imageId))
+    return null;
+  const preview = (await readOptional(previewPath(imageId), userId))?.trim();
+  return preview && preview.startsWith("data:image/") ? preview : null;
+}
+async function migrateLegacyImage(userId) {
+  try {
+    const exists = await spindle.userStorage.exists(LEGACY_IMAGE_PATH, userId);
+    if (!exists)
+      return null;
+    const base64 = (await spindle.userStorage.read(LEGACY_IMAGE_PATH, userId)).trim();
+    if (!base64)
+      return null;
+    const rawConfig = await readRawConfig(userId);
+    const legacyConfig = normalizeConfig(rawConfig);
+    const mimeType = typeof rawConfig.mimeType === "string" && isAllowedImageMimeType(rawConfig.mimeType) ? rawConfig.mimeType.toLowerCase() : "image/png";
+    const filename = sanitizeFilename(rawConfig.filename, `reference-image.${extensionFromMime(mimeType)}`);
+    const id = crypto.randomUUID();
+    const image = {
+      id,
+      filename,
+      mimeType,
+      sizeBytes: base64Size(base64),
+      addedAt: Date.now()
+    };
+    await spindle.userStorage.write(imagePath(id), base64, userId);
+    const legacyPreview = (await readOptional(LEGACY_PREVIEW_PATH, userId))?.trim() ?? "";
+    if (legacyPreview.startsWith("data:image/") && legacyPreview.length <= MAX_PREVIEW_LENGTH) {
+      await spindle.userStorage.write(previewPath(id), legacyPreview, userId);
+    }
+    await persistManifest(userId, [image]);
+    await persistConfig(userId, {
+      enabled: legacyConfig.enabled,
+      updatedAt: Date.now()
+    });
+    await spindle.userStorage.delete(LEGACY_IMAGE_PATH, userId).catch(() => {
+      return;
+    });
+    await spindle.userStorage.delete(LEGACY_PREVIEW_PATH, userId).catch(() => {
+      return;
+    });
+    spindle.log.info("Migrated the existing single reference image to the image library.");
+    return [image];
+  } catch (error) {
+    spindle.log.warn(`Legacy image migration failed: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+async function loadUser(userId, refresh = false) {
+  const cached = cache.get(userId);
+  if (cached && !refresh)
+    return cached;
+  const config = await readConfig(userId);
+  let images = await readManifest(userId);
+  if (images === null) {
+    const migrated = await migrateLegacyImage(userId);
+    images = migrated ?? [];
+  }
+  const cachedImages = await Promise.all(images.map(async (image) => ({
+    ...image,
+    previewDataUrl: await readPreview(userId, image.id)
+  })));
+  const record = { config, images: cachedImages };
+  cache.set(userId, record);
+  pruneRotation(userId, new Set(cachedImages.map((image) => image.id)));
+  return record;
+}
+async function loadImageBase64(userId, imageId) {
+  if (!isSafeImageId(imageId))
+    return null;
+  const key = cacheKey(userId, imageId);
+  const cached = base64Cache.get(key);
+  if (cached) {
+    base64Cache.delete(key);
+    base64Cache.set(key, cached);
+    return cached;
+  }
+  try {
+    const stored = (await spindle.userStorage.read(imagePath(imageId), userId)).trim();
+    if (!stored)
+      return null;
+    base64Cache.set(key, stored);
+    while (base64Cache.size > MAX_BASE64_CACHE) {
+      const oldest = base64Cache.keys().next().value;
+      if (typeof oldest !== "string")
+        break;
+      base64Cache.delete(oldest);
+    }
+    return stored;
+  } catch {
+    return null;
+  }
+}
+function pruneRotation(userId, validIds) {
+  const bag = rotation.get(userId);
+  if (!bag)
+    return;
+  const next = bag.filter((id) => validIds.has(id));
+  if (next.length)
+    rotation.set(userId, next);
+  else
+    rotation.delete(userId);
+}
+function noteImageAdded(userId, imageId) {
+  const bag = rotation.get(userId);
+  if (!bag)
+    return;
+  const position = Math.floor(Math.random() * (bag.length + 1));
+  bag.splice(position, 0, imageId);
+}
+function noteImageRemoved(userId, imageId) {
+  const bag = rotation.get(userId);
+  if (bag)
+    rotation.set(userId, bag.filter((id) => id !== imageId));
+  if (lastPicked.get(userId) === imageId)
+    lastPicked.delete(userId);
+}
+function shuffle(values) {
+  for (let index = values.length - 1;index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [values[index], values[swap]] = [values[swap], values[index]];
+  }
+  return values;
+}
+function ensureRotation(userId, images) {
+  const validIds = new Set(images.map((image) => image.id));
+  let bag = (rotation.get(userId) ?? []).filter((id) => validIds.has(id));
+  if (bag.length === 0 && images.length > 0) {
+    bag = shuffle(images.map((image) => image.id));
+    const previous = lastPicked.get(userId);
+    if (bag.length > 1 && previous && bag[0] === previous) {
+      const swap = 1 + Math.floor(Math.random() * (bag.length - 1));
+      [bag[0], bag[swap]] = [bag[swap], bag[0]];
+    }
+  }
+  rotation.set(userId, bag);
+  return bag;
+}
+function nextRotationId(userId, images, consume) {
+  const bag = ensureRotation(userId, images);
+  if (bag.length === 0)
+    return null;
+  if (!consume)
+    return bag[0];
+  const id = bag.shift() ?? null;
+  if (id)
+    lastPicked.set(userId, id);
+  return id;
+}
+function toPublicState(user) {
   return {
     enabled: user.config.enabled,
-    hasImage: user.config.hasImage,
-    filename: user.config.filename,
-    mimeType: user.config.mimeType,
-    sizeBytes: user.config.sizeBytes,
-    previewDataUrl: user.previewDataUrl,
+    images: user.images.map((image) => ({
+      id: image.id,
+      filename: image.filename,
+      mimeType: image.mimeType,
+      sizeBytes: image.sizeBytes,
+      previewDataUrl: image.previewDataUrl
+    })),
+    maxImages: MAX_IMAGES,
     permissions: {
       interceptor: spindle.permissions.has("interceptor")
     }
   };
 }
 function sendState(userId, user) {
-  const payload = { type: "state", state: publicState(user) };
+  const payload = { type: "state", state: toPublicState(user) };
   spindle.sendToFrontend(payload, userId);
 }
 function sendError(userId, error) {
@@ -85,45 +327,34 @@ function sendError(userId, error) {
   const payload = { type: "error", message };
   spindle.sendToFrontend(payload, userId);
 }
-async function loadUser(userId, refresh = false) {
-  const cached = cache.get(userId);
-  if (cached && !refresh)
-    return cached;
-  let config = await readConfig(userId);
-  let base64 = null;
-  if (config.hasImage) {
-    try {
-      const stored = await spindle.userStorage.read(IMAGE_PATH, userId);
-      base64 = stored.trim() || null;
-    } catch {
-      base64 = null;
-    }
-    if (!base64) {
-      config = {
-        ...config,
-        hasImage: false,
-        filename: null,
-        mimeType: null,
-        sizeBytes: 0
-      };
-      persistConfig(userId, config).catch((error) => {
-        spindle.log.warn(`Could not repair missing image config: ${String(error)}`);
-      });
-    }
-  }
-  let previewDataUrl = null;
-  if (config.hasImage) {
-    try {
-      const preview = (await spindle.userStorage.read(PREVIEW_PATH, userId)).trim();
-      if (preview.startsWith("data:image/"))
-        previewDataUrl = preview;
-    } catch {
-      previewDataUrl = null;
-    }
-  }
-  const record = { config, base64, previewDataUrl };
-  cache.set(userId, record);
-  return record;
+async function deleteImageRecord(userId, imageId, notify) {
+  if (!isSafeImageId(imageId))
+    return false;
+  const user = await loadUser(userId);
+  const image = user.images.find((entry) => entry.id === imageId);
+  if (!image)
+    return false;
+  const remaining = user.images.filter((entry) => entry.id !== imageId);
+  await persistManifest(userId, remaining.map((entry) => ({
+    id: entry.id,
+    filename: entry.filename,
+    mimeType: entry.mimeType,
+    sizeBytes: entry.sizeBytes,
+    addedAt: entry.addedAt
+  })));
+  user.images = remaining;
+  cache.set(userId, user);
+  base64Cache.delete(cacheKey(userId, imageId));
+  noteImageRemoved(userId, imageId);
+  await spindle.userStorage.delete(imagePath(imageId), userId).catch(() => {
+    return;
+  });
+  await spindle.userStorage.delete(previewPath(imageId), userId).catch(() => {
+    return;
+  });
+  if (notify)
+    sendState(userId, user);
+  return true;
 }
 function findTargetUserMessageIndex(messages) {
   for (let index = messages.length - 1;index >= 0; index -= 1) {
@@ -148,48 +379,81 @@ function contentParts(content) {
   }
   return [];
 }
-function imageExtension(user) {
-  const original = user.config.filename ?? "";
+function extensionForImage(image) {
+  const original = image.filename;
   const dot = original.lastIndexOf(".");
   if (dot > 0 && dot < original.length - 1) {
     const fromFilename = original.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "");
     if (fromFilename)
       return fromFilename;
   }
-  const mime = (user.config.mimeType ?? "image/png").toLowerCase();
-  const fromMime = (mime.split("/")[1] ?? "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
-  return fromMime || "png";
+  return extensionFromMime(image.mimeType);
 }
-function randomInjectedFilename(user) {
+function randomInjectedFilename(image) {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
-  return `reference-${id}.${imageExtension(user)}`;
+  return `reference-${id}.${extensionForImage(image)}`;
 }
 async function handleInterceptor(messages, context) {
   try {
     const user = await loadUser(context.userId);
-    if (!user.config.enabled || !user.base64)
+    if (!user.config.enabled || user.images.length === 0)
       return messages;
     const targetIndex = findTargetUserMessageIndex(messages);
     if (targetIndex < 0)
       return messages;
     const target = messages[targetIndex];
     const parts = contentParts(target.content);
-    const alreadyInjected = parts.some((part) => part.type === "image" && part.data === user.base64);
-    if (alreadyInjected)
+    const presentImages = new Set;
+    for (const part of parts) {
+      if (part.type === "image")
+        presentImages.add(part.data);
+    }
+    let chosen = null;
+    let chosenBase64 = null;
+    let repaired = false;
+    let attempts = context.isDryRun ? 1 : user.images.length;
+    while (attempts > 0) {
+      attempts -= 1;
+      const imageId = nextRotationId(context.userId, user.images, !context.isDryRun);
+      if (!imageId)
+        break;
+      const image = user.images.find((entry) => entry.id === imageId);
+      if (!image)
+        continue;
+      const base64 = await loadImageBase64(context.userId, imageId);
+      if (!base64) {
+        repaired = await withUserLock(context.userId, () => deleteImageRecord(context.userId, imageId, false)) || repaired;
+        continue;
+      }
+      if (!context.isDryRun && presentImages.has(base64))
+        continue;
+      chosen = image;
+      chosenBase64 = base64;
+      break;
+    }
+    if (repaired) {
+      sendState(context.userId, await loadUser(context.userId));
+    }
+    if (!chosen || !chosenBase64)
       return messages;
-    const injectedFilename = randomInjectedFilename(user);
+    const injectedFilename = randomInjectedFilename(chosen);
     const imagePart = {
       type: "image",
-      data: user.base64,
-      mime_type: isAllowedImageMimeType(user.config.mimeType) ? user.config.mimeType : "image/png",
+      data: chosenBase64,
+      mime_type: isAllowedImageMimeType(chosen.mimeType) ? chosen.mimeType : "image/png",
       filename: injectedFilename
     };
     const next = messages.slice();
     next[targetIndex] = { ...target, content: [...parts, imagePart] };
     if (!context.isDryRun) {
-      const payload = { type: "injected", filename: injectedFilename };
+      const payload = {
+        type: "injected",
+        filename: injectedFilename,
+        imageId: chosen.id,
+        sourceFilename: chosen.filename
+      };
       spindle.sendToFrontend(payload, context.userId);
-      spindle.log.info(`Injected reference image as "${injectedFilename}".`);
+      spindle.log.info(`Injected "${chosen.filename}" as "${injectedFilename}".`);
     }
     return next;
   } catch (error) {
@@ -202,7 +466,7 @@ function ensureInterceptor() {
   if (interceptorDisposer)
     return;
   if (!spindle.permissions.has("interceptor")) {
-    spindle.log.warn("The Interceptor permission is not granted. The saved image will not be injected until it is enabled in the Extensions panel.");
+    spindle.log.warn("The Interceptor permission is not granted. Saved images will not be injected until it is enabled in the Extensions panel.");
     return;
   }
   interceptorDisposer = spindle.registerInterceptor(handleInterceptor, 1000);
@@ -231,55 +495,57 @@ async function handleUpload(userId, request) {
     throw new Error("The selected image is empty.");
   const sizeBytes = base64Size(base64);
   if (sizeBytes > MAX_IMAGE_BYTES) {
-    throw new Error(`Image is too large (${(sizeBytes / (1024 * 1024)).toFixed(1)} MB). The limit is ${(MAX_IMAGE_BYTES / (1024 * 1024)).toFixed(0)} MB.`);
+    throw new Error(`Image is too large (${(sizeBytes / (1024 * 1024)).toFixed(1)} MB). The limit is ${(MAX_IMAGE_BYTES / (1024 * 1024)).toFixed(0)} MB per image.`);
   }
-  const extension = mimeType.split("/")[1]?.replace("jpeg", "jpg") || "png";
+  const user = await loadUser(userId);
+  if (user.images.length >= MAX_IMAGES) {
+    throw new Error(`The image library is full (${MAX_IMAGES} images). Remove an image before adding another.`);
+  }
+  const extension = extensionFromMime(mimeType);
   const filename = sanitizeFilename(request.filename, `reference-image.${extension}`);
   const preview = typeof request.previewDataUrl === "string" && request.previewDataUrl.startsWith("data:image/") && request.previewDataUrl.length <= MAX_PREVIEW_LENGTH ? request.previewDataUrl : null;
-  await spindle.userStorage.write(IMAGE_PATH, base64, userId);
-  if (preview) {
-    await spindle.userStorage.write(PREVIEW_PATH, preview, userId);
-  } else {
-    await spindle.userStorage.delete(PREVIEW_PATH, userId).catch(() => {
-      return;
-    });
-  }
-  const current = await loadUser(userId);
-  const config = {
-    ...current.config,
-    hasImage: true,
+  const id = crypto.randomUUID();
+  const image = {
+    id,
     filename,
     mimeType,
     sizeBytes,
-    updatedAt: Date.now()
+    addedAt: Date.now()
   };
-  await persistConfig(userId, config);
-  const next = { config, base64, previewDataUrl: preview };
-  cache.set(userId, next);
-  sendState(userId, next);
+  await spindle.userStorage.write(imagePath(id), base64, userId);
+  if (preview) {
+    await spindle.userStorage.write(previewPath(id), preview, userId);
+  } else {
+    await spindle.userStorage.delete(previewPath(id), userId).catch(() => {
+      return;
+    });
+  }
+  const nextImages = [
+    ...user.images.map((entry) => ({
+      id: entry.id,
+      filename: entry.filename,
+      mimeType: entry.mimeType,
+      sizeBytes: entry.sizeBytes,
+      addedAt: entry.addedAt
+    })),
+    image
+  ];
+  await persistManifest(userId, nextImages);
+  user.images = [...user.images, { ...image, previewDataUrl: preview }];
+  cache.set(userId, user);
+  base64Cache.set(cacheKey(userId, id), base64);
+  noteImageAdded(userId, id);
+  if (typeof request.requestId === "string" && request.requestId) {
+    const result = {
+      type: "upload_result",
+      requestId: request.requestId,
+      ok: true,
+      imageId: id
+    };
+    spindle.sendToFrontend(result, userId);
+  }
+  sendState(userId, user);
   spindle.log.info(`Saved reference image "${filename}" (${(sizeBytes / (1024 * 1024)).toFixed(2)} MB).`);
-}
-async function handleRemove(userId) {
-  await spindle.userStorage.delete(IMAGE_PATH, userId).catch(() => {
-    return;
-  });
-  await spindle.userStorage.delete(PREVIEW_PATH, userId).catch(() => {
-    return;
-  });
-  const current = await loadUser(userId);
-  const config = {
-    ...current.config,
-    hasImage: false,
-    filename: null,
-    mimeType: null,
-    sizeBytes: 0,
-    updatedAt: Date.now()
-  };
-  await persistConfig(userId, config);
-  const next = { config, base64: null, previewDataUrl: null };
-  cache.set(userId, next);
-  sendState(userId, next);
-  spindle.log.info("Saved reference image removed.");
 }
 spindle.onFrontendMessage(async (payload, userId) => {
   const request = payload;
@@ -288,36 +554,53 @@ spindle.onFrontendMessage(async (payload, userId) => {
   try {
     switch (request.type) {
       case "get_state": {
-        const user = await loadUser(userId, true);
+        const user = await withUserLock(userId, () => loadUser(userId, true));
         sendState(userId, user);
         break;
       }
       case "set_enabled": {
-        const user = await loadUser(userId);
-        const config = {
-          ...user.config,
-          enabled: request.enabled === true,
-          updatedAt: Date.now()
-        };
-        await persistConfig(userId, config);
-        const next = { ...user, config };
-        cache.set(userId, next);
-        sendState(userId, next);
+        const user = await withUserLock(userId, async () => {
+          const current = await loadUser(userId);
+          const config = {
+            ...current.config,
+            enabled: request.enabled === true,
+            updatedAt: Date.now()
+          };
+          await persistConfig(userId, config);
+          current.config = config;
+          cache.set(userId, current);
+          return current;
+        });
+        sendState(userId, user);
         break;
       }
       case "upload_image": {
-        await handleUpload(userId, request);
+        await withUserLock(userId, () => handleUpload(userId, request));
         break;
       }
       case "remove_image": {
-        await handleRemove(userId);
+        const removed = await withUserLock(userId, () => deleteImageRecord(userId, request.imageId, true));
+        if (!removed)
+          throw new Error("That image is no longer in the library.");
         break;
       }
       default:
         break;
     }
   } catch (error) {
-    sendError(userId, error);
+    const message = error instanceof Error ? error.message : String(error);
+    if (request.type === "upload_image" && typeof request.requestId === "string" && request.requestId) {
+      const result = {
+        type: "upload_result",
+        requestId: request.requestId,
+        ok: false,
+        error: message
+      };
+      spindle.sendToFrontend(result, userId);
+      spindle.log.error(message);
+    } else {
+      sendError(userId, error);
+    }
   }
 });
 spindle.permissions.onChanged((detail) => {

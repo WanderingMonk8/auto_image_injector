@@ -1,5 +1,6 @@
 // src/shared.ts
 var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+var MAX_IMAGES = 20;
 var ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
@@ -85,51 +86,68 @@ var CSS = `
 .aii-switch input:checked + .aii-switch-track::after { transform: translateX(17px); }
 .aii-switch input:focus-visible + .aii-switch-track { outline: 2px solid var(--aii-accent); outline-offset: 2px; }
 .aii-switch input:disabled + .aii-switch-track { opacity: 0.45; }
-.aii-drop {
-  position: relative; display: flex; align-items: center; justify-content: center;
-  min-height: 142px; padding: 16px; border-radius: 11px; cursor: pointer;
-  border: 1.5px dashed var(--aii-border); background: rgba(127, 127, 127, 0.03);
-  transition: border-color 140ms ease, background 140ms ease;
-  text-align: center;
+.aii-count {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 10.5px; color: var(--lumiverse-text-dim, #777);
 }
-.aii-drop:hover, .aii-drop:focus-visible, .aii-drop.aii-drag {
-  border-color: var(--aii-accent); background: rgba(124, 140, 255, 0.07); outline: none;
+.aii-count strong { color: var(--lumiverse-text-muted, #999); font-weight: 600; }
+.aii-gallery {
+  border-radius: 12px; transition: outline-color 140ms ease;
+  outline: 2px dashed transparent; outline-offset: 3px;
 }
-.aii-drop.aii-busy { pointer-events: none; opacity: 0.7; }
-.aii-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.aii-empty svg { width: 30px; height: 30px; color: var(--aii-accent); opacity: 0.9; }
-.aii-empty-title { font-weight: 600; font-size: 12.5px; }
-.aii-empty-sub { font-size: 10.5px; color: var(--lumiverse-text-dim, #777); }
-.aii-filled { display: none; width: 100%; flex-direction: column; align-items: center; gap: 9px; }
-.aii-drop.aii-has-image .aii-empty { display: none; }
-.aii-drop.aii-has-image .aii-filled { display: flex; }
-.aii-preview-wrap {
-  display: flex; align-items: center; justify-content: center;
-  width: 100%; max-height: 170px; overflow: hidden; border-radius: 8px;
-  background: rgba(0, 0, 0, 0.12);
+.aii-gallery.aii-drag { outline-color: var(--aii-accent); }
+.aii-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
 }
-.aii-preview { display: block; max-width: 100%; max-height: 170px; object-fit: contain; }
-.aii-preview-wrap[hidden], .aii-preview[hidden] { display: none; }
-.aii-meta { display: flex; flex-direction: column; gap: 1px; max-width: 100%; }
-.aii-filename {
-  font-size: 11.5px; font-weight: 600; max-width: 260px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.aii-grid[data-empty="true"] { grid-template-columns: 1fr; }
+.aii-add-tile {
+  min-height: 104px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 5px; padding: 10px; text-align: center;
+  border: 1.5px dashed var(--aii-border); border-radius: 10px;
+  background: rgba(127, 127, 127, 0.03); color: inherit; font: inherit;
+  cursor: pointer; transition: border-color 140ms ease, background 140ms ease;
 }
-.aii-filesize { font-size: 10.5px; color: var(--lumiverse-text-dim, #777); }
-.aii-actions { display: none; gap: 8px; }
-.aii-actions[data-visible="true"] { display: flex; }
-.aii-btn {
-  flex: 1 1 auto; border: 1px solid var(--aii-border); background: transparent;
-  color: var(--lumiverse-text, inherit); border-radius: 8px; padding: 7px 10px;
-  font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease;
+.aii-add-tile:hover:not(:disabled) { border-color: var(--aii-accent); background: rgba(124, 140, 255, 0.07); }
+.aii-add-tile:disabled { opacity: 0.55; cursor: not-allowed; }
+.aii-grid[data-empty="true"] .aii-add-tile { min-height: 150px; }
+.aii-add-icon { width: 22px; height: 22px; color: var(--aii-accent); }
+.aii-add-title { font-size: 11.5px; font-weight: 600; }
+.aii-add-sub { font-size: 9.5px; color: var(--lumiverse-text-dim, #777); }
+.aii-tile {
+  position: relative; display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid var(--aii-border); border-radius: 10px; overflow: hidden;
+  background: var(--aii-surface);
 }
-.aii-btn:hover { background: rgba(127, 127, 127, 0.1); }
-.aii-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.aii-btn-primary { border-color: var(--aii-accent); color: var(--aii-accent); }
-.aii-btn-primary:hover { background: rgba(124, 140, 255, 0.1); }
-.aii-btn-danger { color: #ef4444; border-color: rgba(239, 68, 68, 0.35); }
-.aii-btn-danger:hover { background: rgba(239, 68, 68, 0.1); }
+.aii-tile.aii-last { border-color: var(--aii-accent); box-shadow: 0 0 0 1px var(--aii-accent); }
+.aii-thumb-wrap {
+  position: relative; width: 100%; aspect-ratio: 1 / 1; display: flex;
+  align-items: center; justify-content: center; overflow: hidden;
+  background: rgba(0, 0, 0, 0.14);
+}
+.aii-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+.aii-thumb-placeholder { width: 28px; height: 28px; color: var(--lumiverse-text-dim, #777); opacity: 0.75; }
+.aii-tile-meta { padding: 6px 7px; min-width: 0; }
+.aii-tile-name {
+  font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.aii-tile-size { font-size: 9.5px; color: var(--lumiverse-text-dim, #777); }
+.aii-tile-remove {
+  position: absolute; top: 4px; right: 4px; width: 20px; height: 20px;
+  border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.58); color: #fff;
+  font-size: 14px; line-height: 1; display: flex; align-items: center;
+  justify-content: center; cursor: pointer; opacity: 0.78;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+.aii-tile:hover .aii-tile-remove, .aii-tile:focus-within .aii-tile-remove { opacity: 1; }
+.aii-tile-remove:hover { background: #ef4444; }
+.aii-last-badge {
+  position: absolute; top: 4px; left: 4px; padding: 2px 5px; border-radius: 4px;
+  background: var(--aii-accent); color: #fff; font-size: 8px; font-weight: 700;
+  letter-spacing: 0.03em; text-transform: uppercase;
+}
 .aii-status {
   display: flex; align-items: center; gap: 7px; min-height: 18px;
   font-size: 11.5px; color: var(--lumiverse-text-muted, #888);
@@ -146,7 +164,6 @@ var CSS = `
 }
 .aii-last-injected[hidden] { display: none; }
 .aii-note { font-size: 10.5px; color: var(--lumiverse-text-dim, #777); }
-.aii-note strong { color: var(--lumiverse-text-muted, #999); font-weight: 600; }
 @keyframes aii-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 `;
 function element(tag, className, text) {
@@ -156,6 +173,20 @@ function element(tag, className, text) {
   if (text !== undefined)
     node.textContent = text;
   return node;
+}
+function createSvg(inner, className) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.7");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  if (className)
+    svg.setAttribute("class", className);
+  svg.innerHTML = inner;
+  return svg;
 }
 function errorMessage(error) {
   if (error instanceof Error && error.message)
@@ -213,6 +244,27 @@ function createPreviewDataUrl(dataUrl) {
     image.src = dataUrl;
   });
 }
+function normalizeMimeType(name, mimeType) {
+  const value = (mimeType || "").toLowerCase();
+  if (isAllowedImageMimeType(value))
+    return value;
+  const extension = (name.toLowerCase().split(".").pop() ?? "").trim();
+  const byExtension = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+    avif: "image/avif"
+  };
+  return byExtension[extension] ?? value;
+}
+function makeRequestId() {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === "function")
+    return cryptoApi.randomUUID();
+  return `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
 function setup(ctx) {
   const removeStyle = ctx.dom.addStyle(CSS);
   const tab = ctx.ui.registerDrawerTab({
@@ -220,37 +272,30 @@ function setup(ctx) {
     title: "Auto Image Injector",
     shortName: "ImgInject",
     headerTitle: "Auto Image Injector",
-    description: "Save one reference image and send it with every message.",
-    keywords: ["image", "vision", "attachment", "reference", "inject", "auto"],
+    description: "Save up to 20 images and rotate one into every message.",
+    keywords: ["image", "vision", "attachment", "reference", "inject", "auto", "rotate"],
     iconSvg: ICON_SVG
   });
   let state = {
     enabled: false,
-    hasImage: false,
-    filename: null,
-    mimeType: null,
-    sizeBytes: 0,
-    previewDataUrl: null,
+    images: [],
+    maxImages: MAX_IMAGES,
     permissions: { interceptor: false }
   };
   let busy = false;
+  let picking = false;
+  let uploadInProgress = false;
+  let uploadProgress = null;
+  let lastInjectedImageId = null;
   let statusOverride = null;
   let statusTimer = null;
+  const pendingUploads = new Map;
   const root = element("div", "aii-root");
   const hero = element("div", "aii-hero");
-  hero.append(element("div", "aii-title", "Reference image"), element("div", "aii-sub", "One image, sent with every message you submit."));
+  hero.append(element("div", "aii-title", "Reference images"), element("div", "aii-sub", "A random saved image is rotated into every message."));
   const banner = element("div", "aii-banner");
   banner.hidden = true;
-  const bannerIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  bannerIcon.setAttribute("viewBox", "0 0 24 24");
-  bannerIcon.setAttribute("fill", "none");
-  bannerIcon.setAttribute("stroke", "currentColor");
-  bannerIcon.setAttribute("stroke-width", "1.8");
-  bannerIcon.setAttribute("stroke-linecap", "round");
-  bannerIcon.setAttribute("stroke-linejoin", "round");
-  const bannerPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  bannerPath.setAttribute("d", "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z");
-  bannerIcon.appendChild(bannerPath);
+  const bannerIcon = createSvg('<path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>');
   const bannerText = element("div", "", "Grant the Interceptor permission to activate image injection.");
   const bannerButton = element("button", "", "Open Extensions");
   bannerButton.type = "button";
@@ -259,62 +304,32 @@ function setup(ctx) {
   const toggleRow = element("div", "aii-toggle-row");
   const toggleCopy = element("div");
   const toggleLabel = element("div", "aii-toggle-label", "Auto-inject");
-  const toggleHint = element("div", "aii-toggle-hint", "Attach the saved image to outgoing messages");
+  const toggleHint = element("div", "aii-toggle-hint", "Rotate a saved image into outgoing messages");
   toggleCopy.append(toggleLabel, toggleHint);
   const switchLabel = element("label", "aii-switch");
   const switchInput = element("input");
   switchInput.type = "checkbox";
   switchInput.setAttribute("role", "switch");
-  switchInput.setAttribute("aria-label", "Auto-inject the saved image");
+  switchInput.setAttribute("aria-label", "Auto-inject a saved reference image");
   const switchTrack = element("span", "aii-switch-track");
   switchLabel.append(switchInput, switchTrack);
   toggleRow.append(toggleCopy, switchLabel);
   toggleCard.append(toggleRow);
-  const drop = element("div", "aii-drop");
-  drop.setAttribute("role", "button");
-  drop.setAttribute("tabindex", "0");
-  drop.setAttribute("aria-label", "Upload a reference image");
-  const empty = element("div", "aii-empty");
-  const emptyIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  emptyIcon.setAttribute("viewBox", "0 0 24 24");
-  emptyIcon.setAttribute("fill", "none");
-  emptyIcon.setAttribute("stroke", "currentColor");
-  emptyIcon.setAttribute("stroke-width", "1.6");
-  emptyIcon.setAttribute("stroke-linecap", "round");
-  emptyIcon.setAttribute("stroke-linejoin", "round");
-  const emptyRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-  emptyRect.setAttribute("x", "3");
-  emptyRect.setAttribute("y", "4");
-  emptyRect.setAttribute("width", "18");
-  emptyRect.setAttribute("height", "16");
-  emptyRect.setAttribute("rx", "2.5");
-  const emptyCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  emptyCircle.setAttribute("cx", "8.5");
-  emptyCircle.setAttribute("cy", "9.5");
-  emptyCircle.setAttribute("r", "1.4");
-  emptyCircle.setAttribute("fill", "currentColor");
-  emptyCircle.setAttribute("stroke", "none");
-  const emptyPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  emptyPath.setAttribute("d", "m21 15-4.4-4.4L6.5 20");
-  emptyIcon.append(emptyRect, emptyCircle, emptyPath);
-  empty.append(emptyIcon, element("div", "aii-empty-title", "Click or drop an image"), element("div", "aii-empty-sub", "PNG, JPG, WebP, GIF or AVIF · up to 10 MB"));
-  const filled = element("div", "aii-filled");
-  const previewWrap = element("div", "aii-preview-wrap");
-  const preview = element("img", "aii-preview");
-  preview.alt = "Saved reference image";
-  previewWrap.append(preview);
-  const meta = element("div", "aii-meta");
-  const filename = element("div", "aii-filename", "");
-  const filesize = element("div", "aii-filesize", "");
-  meta.append(filename, filesize);
-  filled.append(previewWrap, meta);
-  drop.append(empty, filled);
-  const actions = element("div", "aii-actions");
-  const replaceButton = element("button", "aii-btn aii-btn-primary", "Replace image");
-  replaceButton.type = "button";
-  const removeButton = element("button", "aii-btn aii-btn-danger", "Remove");
-  removeButton.type = "button";
-  actions.append(replaceButton, removeButton);
+  const countLabel = element("div", "aii-count");
+  const countText = element("span", "", "");
+  const countLimit = element("span", "", `up to ${MAX_IMAGES}`);
+  countLabel.append(countText, countLimit);
+  const gallery = element("div", "aii-gallery");
+  gallery.setAttribute("aria-label", "Saved reference images");
+  const grid = element("div", "aii-grid");
+  grid.dataset.empty = "true";
+  gallery.append(grid);
+  const addTile = element("button", "aii-add-tile");
+  addTile.type = "button";
+  const addIcon = createSvg('<path d="M12 5v14M5 12h14"/>', "aii-add-icon");
+  const addTitle = element("span", "aii-add-title", "");
+  const addSub = element("span", "aii-add-sub", "");
+  addTile.append(addIcon, addTitle, addSub);
   const status = element("div", "aii-status");
   const statusDot = element("span", "aii-dot");
   const statusText = element("span", "", "");
@@ -322,29 +337,31 @@ function setup(ctx) {
   const lastInjected = element("div", "aii-last-injected");
   lastInjected.hidden = true;
   const note = element("div", "aii-note");
-  note.textContent = "Sent with the model request at send time (not saved as a chat attachment). Each injection gets a fresh random filename. Use a vision-capable model.";
-  root.append(hero, banner, toggleCard, drop, actions, status, lastInjected, note);
+  note.textContent = "A random saved image is rotated into each model request. Every injection gets a fresh random filename. Use a vision-capable model.";
+  root.append(hero, banner, toggleCard, countLabel, gallery, status, lastInjected, note);
   tab.root.replaceChildren(root);
-  function imageKey(value) {
-    return `${value.hasImage ? "1" : "0"}:${value.filename ?? ""}:${value.sizeBytes}`;
-  }
   function baseStatus() {
     if (!state.permissions.interceptor) {
       return { message: "Waiting for the Interceptor permission.", tone: "warn" };
     }
-    if (!state.hasImage) {
-      return { message: "Upload an image to get started.", tone: "idle" };
+    if (state.images.length === 0) {
+      return { message: `Add up to ${state.maxImages} images to get started.`, tone: "idle" };
     }
     if (!state.enabled) {
-      return { message: "Image saved. Turn on Auto-inject to use it.", tone: "idle" };
+      return {
+        message: `${state.images.length} image${state.images.length === 1 ? "" : "s"} ready. Turn on Auto-inject.`,
+        tone: "idle"
+      };
     }
-    return { message: "Active — the image will be sent with your next message.", tone: "active" };
+    return {
+      message: `Active — rotating ${state.images.length} image${state.images.length === 1 ? "" : "s"} across requests.`,
+      tone: "active"
+    };
   }
   function renderStatus() {
-    const shown = busy ? { message: "Saving…", tone: "busy" } : statusOverride ?? baseStatus();
+    const shown = busy ? { message: uploadProgress ?? "Saving…", tone: "busy" } : statusOverride ?? baseStatus();
     status.dataset.tone = shown.tone;
     statusText.textContent = shown.message;
-    statusDot.hidden = false;
   }
   function showTransientStatus(message, tone) {
     statusOverride = { message, tone };
@@ -354,132 +371,191 @@ function setup(ctx) {
       statusOverride = null;
       statusTimer = null;
       renderStatus();
-    }, 4200);
+    }, 4600);
     renderStatus();
+  }
+  function makeTile(image) {
+    const tile = element("div", "aii-tile");
+    tile.dataset.imageId = image.id;
+    tile.title = image.filename;
+    if (image.id === lastInjectedImageId)
+      tile.classList.add("aii-last");
+    const thumbWrap = element("div", "aii-thumb-wrap");
+    if (image.previewDataUrl) {
+      const thumb = element("img", "aii-thumb");
+      thumb.src = image.previewDataUrl;
+      thumb.alt = image.filename;
+      thumb.loading = "lazy";
+      thumbWrap.append(thumb);
+    } else {
+      thumbWrap.append(createSvg('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.4" fill="currentColor" stroke="none"/><path d="m21 15-4.4-4.4L6.5 20"/>', "aii-thumb-placeholder"));
+    }
+    const meta = element("div", "aii-tile-meta");
+    meta.append(element("div", "aii-tile-name", image.filename), element("div", "aii-tile-size", formatBytes(image.sizeBytes)));
+    const remove = element("button", "aii-tile-remove", "×");
+    remove.type = "button";
+    remove.title = `Remove ${image.filename}`;
+    remove.setAttribute("aria-label", `Remove ${image.filename}`);
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      confirmRemove(image);
+    });
+    tile.append(thumbWrap, meta, remove);
+    if (image.id === lastInjectedImageId) {
+      tile.append(element("span", "aii-last-badge", "Last"));
+    }
+    return tile;
+  }
+  function renderGallery() {
+    grid.replaceChildren();
+    for (const image of state.images)
+      grid.append(makeTile(image));
+    const atLimit = state.images.length >= state.maxImages;
+    addTile.disabled = atLimit || busy;
+    addTile.classList.toggle("aii-at-limit", atLimit);
+    addTitle.textContent = atLimit ? "Limit reached" : state.images.length === 0 ? "Click or drop images" : "Add images";
+    addSub.textContent = atLimit ? `${state.maxImages} / ${state.maxImages} images` : state.images.length === 0 ? `PNG, JPG, WebP, GIF or AVIF · up to ${formatBytes(MAX_IMAGE_BYTES)} each` : `${state.images.length} / ${state.maxImages} images`;
+    grid.dataset.empty = String(state.images.length === 0);
+    grid.append(addTile);
   }
   function render() {
     switchInput.checked = state.enabled;
-    switchInput.disabled = busy || !state.hasImage;
-    toggleCard.dataset.enabled = String(state.enabled && state.hasImage);
-    drop.classList.toggle("aii-has-image", state.hasImage);
-    drop.classList.toggle("aii-busy", busy);
-    drop.setAttribute("aria-busy", String(busy));
-    actions.dataset.visible = String(state.hasImage);
-    replaceButton.disabled = busy;
-    removeButton.disabled = busy;
-    if (state.hasImage) {
-      const name = state.filename || "reference-image";
-      filename.textContent = name;
-      filename.title = name;
-      filesize.textContent = state.sizeBytes > 0 ? formatBytes(state.sizeBytes) : "";
-      if (state.previewDataUrl) {
-        preview.src = state.previewDataUrl;
-        preview.hidden = false;
-        previewWrap.hidden = false;
-      } else {
-        preview.removeAttribute("src");
-        preview.hidden = true;
-        previewWrap.hidden = true;
-      }
-    } else {
-      preview.removeAttribute("src");
-      preview.hidden = true;
-      previewWrap.hidden = true;
-      filename.textContent = "";
-      filesize.textContent = "";
+    switchInput.disabled = busy || state.images.length === 0;
+    toggleHint.textContent = state.images.length === 0 ? "Add an image first" : state.enabled ? `On — rotating ${state.images.length} image${state.images.length === 1 ? "" : "s"}` : "Off — click to start injecting";
+    banner.hidden = state.permissions.interceptor;
+    countText.textContent = state.images.length === 0 ? "No images saved" : `${state.images.length} / ${state.maxImages} images saved`;
+    if (lastInjectedImageId && !state.images.some((image) => image.id === lastInjectedImageId)) {
+      lastInjectedImageId = null;
       lastInjected.hidden = true;
       lastInjected.textContent = "";
     }
-    banner.hidden = state.permissions.interceptor;
-    toggleHint.textContent = !state.hasImage ? "Upload an image first" : state.enabled ? "On — sent with every user message" : "Off — click to start injecting";
+    renderGallery();
     renderStatus();
   }
-  async function sendImage(bytes, name, mimeType) {
-    if (!isAllowedImageMimeType(mimeType)) {
-      throw new Error("Choose a PNG, JPG, WebP, GIF or AVIF image.");
-    }
+  async function uploadOne(source) {
+    const bytes = await source.read();
     if (bytes.byteLength > MAX_IMAGE_BYTES) {
-      throw new Error(`Image is too large. The limit is ${formatBytes(MAX_IMAGE_BYTES)}.`);
+      throw new Error(`${source.name} is too large. The limit is ${formatBytes(MAX_IMAGE_BYTES)}.`);
     }
-    const dataUrl = await bytesToDataUrl(bytes, mimeType);
+    const dataUrl = await bytesToDataUrl(bytes, source.mimeType);
     const previewDataUrl = await createPreviewDataUrl(dataUrl);
+    const requestId = makeRequestId();
+    const result = new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        pendingUploads.delete(requestId);
+        reject(new Error(`Uploading ${source.name} timed out. Try again.`));
+      }, 60000);
+      pendingUploads.set(requestId, { resolve, reject, timer });
+    });
     ctx.sendToBackend({
       type: "upload_image",
+      requestId,
       dataUrl,
       previewDataUrl,
-      filename: name,
-      mimeType
+      filename: source.name,
+      mimeType: source.mimeType
     });
+    await result;
   }
-  async function pickImage() {
-    if (busy)
+  async function uploadFiles(sources) {
+    if (busy || sources.length === 0)
+      return;
+    const valid = [];
+    const problems = [];
+    for (const source of sources) {
+      const mimeType = normalizeMimeType(source.name, source.mimeType);
+      if (!isAllowedImageMimeType(mimeType)) {
+        problems.push(`${source.name}: unsupported type`);
+        continue;
+      }
+      if (source.sizeBytes > MAX_IMAGE_BYTES) {
+        problems.push(`${source.name}: larger than ${formatBytes(MAX_IMAGE_BYTES)}`);
+        continue;
+      }
+      valid.push({ ...source, mimeType });
+    }
+    if (valid.length === 0) {
+      showTransientStatus(problems[0] ?? "No supported images selected.", "error");
+      return;
+    }
+    const remaining = Math.max(0, state.maxImages - state.images.length);
+    if (remaining <= 0) {
+      showTransientStatus(`Limit reached: ${state.maxImages} images. Remove one before adding another.`, "warn");
+      return;
+    }
+    const accepted = valid.slice(0, remaining);
+    if (valid.length > accepted.length) {
+      problems.push(`Only ${accepted.length} added; the limit is ${state.maxImages}.`);
+    }
+    uploadInProgress = true;
+    busy = true;
+    let added = 0;
+    let firstError = "";
+    for (let index = 0;index < accepted.length; index += 1) {
+      uploadProgress = `Uploading ${index + 1} of ${accepted.length}…`;
+      render();
+      try {
+        await uploadOne(accepted[index]);
+        added += 1;
+      } catch (error) {
+        if (!firstError)
+          firstError = errorMessage(error);
+      }
+    }
+    uploadInProgress = false;
+    busy = false;
+    uploadProgress = null;
+    render();
+    if (firstError) {
+      showTransientStatus(firstError, "error");
+    } else if (problems.length > 0) {
+      showTransientStatus(`${added} added. ${problems[0]}`, "warn");
+    } else {
+      showTransientStatus(`${added} image${added === 1 ? "" : "s"} added.`, "active");
+    }
+  }
+  async function pickImages() {
+    if (busy || picking)
       return;
     if (!ctx.uploads) {
       showTransientStatus("File uploads are unavailable in this Lumiverse host.", "error");
       return;
     }
-    busy = true;
-    render();
+    picking = true;
     try {
       const files = await ctx.uploads.pickFile({
         accept: [...ALLOWED_IMAGE_MIME_TYPES],
-        multiple: false,
+        multiple: true,
         maxSizeBytes: MAX_IMAGE_BYTES
       });
-      const file = files[0];
-      if (!file) {
-        busy = false;
-        render();
+      if (files.length === 0)
         return;
-      }
-      await sendImage(file.bytes, file.name, file.mimeType);
+      await uploadFiles(files.map((file) => ({
+        name: file.name,
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+        read: async () => file.bytes
+      })));
     } catch (error) {
-      busy = false;
-      render();
       showTransientStatus(errorMessage(error), "error");
+    } finally {
+      picking = false;
     }
   }
-  async function handleDroppedFile(file) {
-    if (busy)
-      return;
-    const mimeType = file.type.toLowerCase();
-    if (!isAllowedImageMimeType(mimeType)) {
-      showTransientStatus("That file type is not supported. Use PNG, JPG, WebP, GIF or AVIF.", "error");
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      showTransientStatus(`Image is too large. The limit is ${formatBytes(MAX_IMAGE_BYTES)}.`, "error");
-      return;
-    }
-    busy = true;
-    render();
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      await sendImage(bytes, file.name, mimeType);
-    } catch (error) {
-      busy = false;
-      render();
-      showTransientStatus(errorMessage(error), "error");
-    }
+  function sourcesFromFiles(files) {
+    return Array.from(files).map((file) => ({
+      name: file.name || "image",
+      mimeType: normalizeMimeType(file.name || "image", file.type),
+      sizeBytes: file.size,
+      read: async () => new Uint8Array(await file.arrayBuffer())
+    }));
   }
-  switchInput.addEventListener("change", () => {
-    if (busy || !state.hasImage) {
-      switchInput.checked = state.enabled;
-      return;
-    }
-    state = { ...state, enabled: switchInput.checked };
-    render();
-    ctx.sendToBackend({ type: "set_enabled", enabled: state.enabled });
-  });
-  replaceButton.addEventListener("click", () => {
-    pickImage();
-  });
-  removeButton.addEventListener("click", async () => {
+  async function confirmRemove(image) {
     if (busy)
       return;
     const result = await ctx.ui.showConfirm({
-      title: "Remove saved image?",
-      message: "The saved reference image will be deleted from this extension's storage. You can upload a new one at any time.",
+      title: "Remove image?",
+      message: `Remove "${image.filename}" from the saved reference images?`,
       variant: "danger",
       confirmLabel: "Remove image"
     });
@@ -487,31 +563,36 @@ function setup(ctx) {
       return;
     busy = true;
     render();
-    ctx.sendToBackend({ type: "remove_image" });
-  });
-  drop.addEventListener("click", () => {
-    pickImage();
-  });
-  drop.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ")
+    ctx.sendToBackend({ type: "remove_image", imageId: image.id });
+  }
+  switchInput.addEventListener("change", () => {
+    if (busy || state.images.length === 0) {
+      switchInput.checked = state.enabled;
       return;
-    event.preventDefault();
-    pickImage();
+    }
+    state = { ...state, enabled: switchInput.checked };
+    render();
+    ctx.sendToBackend({ type: "set_enabled", enabled: state.enabled });
   });
-  drop.addEventListener("dragover", (event) => {
-    event.preventDefault();
-    if (!busy)
-      drop.classList.add("aii-drag");
+  addTile.addEventListener("click", () => {
+    pickImages();
   });
-  drop.addEventListener("dragleave", () => {
-    drop.classList.remove("aii-drag");
-  });
-  drop.addEventListener("drop", (event) => {
+  gallery.addEventListener("dragover", (event) => {
     event.preventDefault();
-    drop.classList.remove("aii-drag");
-    const file = event.dataTransfer?.files?.[0];
-    if (file)
-      handleDroppedFile(file);
+    if (!busy && state.images.length < state.maxImages)
+      gallery.classList.add("aii-drag");
+  });
+  gallery.addEventListener("dragleave", () => {
+    gallery.classList.remove("aii-drag");
+  });
+  gallery.addEventListener("drop", (event) => {
+    event.preventDefault();
+    gallery.classList.remove("aii-drag");
+    if (picking)
+      return;
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0)
+      uploadFiles(sourcesFromFiles(files));
   });
   bannerButton.addEventListener("click", () => {
     ctx.events.emit("open-settings", { view: "extensions" });
@@ -522,27 +603,34 @@ function setup(ctx) {
       return;
     switch (message.type) {
       case "state": {
-        const previousKey = imageKey(state);
         state = message.state;
-        busy = false;
-        statusOverride = null;
-        if (statusTimer !== null) {
-          window.clearTimeout(statusTimer);
-          statusTimer = null;
-        }
-        if (imageKey(state) !== previousKey) {
-          lastInjected.hidden = true;
-          lastInjected.textContent = "";
-        }
+        if (!uploadInProgress)
+          busy = false;
         render();
         break;
       }
-      case "injected":
-        lastInjected.textContent = `Last injected as ${message.filename}`;
+      case "injected": {
+        lastInjectedImageId = message.imageId;
+        lastInjected.textContent = `Last injected "${message.sourceFilename}" as ${message.filename}`;
         lastInjected.hidden = false;
+        renderGallery();
         break;
+      }
+      case "upload_result": {
+        const pending = pendingUploads.get(message.requestId);
+        if (!pending)
+          break;
+        window.clearTimeout(pending.timer);
+        pendingUploads.delete(message.requestId);
+        if (message.ok)
+          pending.resolve();
+        else
+          pending.reject(new Error(message.error));
+        break;
+      }
       case "error":
-        busy = false;
+        if (!uploadInProgress)
+          busy = false;
         render();
         showTransientStatus(message.message, "error");
         ctx.sendToBackend({ type: "get_state" });
@@ -560,6 +648,11 @@ function setup(ctx) {
   return () => {
     if (statusTimer !== null)
       window.clearTimeout(statusTimer);
+    for (const pending of pendingUploads.values()) {
+      window.clearTimeout(pending.timer);
+      pending.reject(new Error("Extension unloaded."));
+    }
+    pendingUploads.clear();
     unsubscribe();
     tab.destroy();
     removeStyle();

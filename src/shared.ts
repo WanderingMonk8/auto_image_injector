@@ -2,8 +2,11 @@
 
 export const EXTENSION_NAME = "Auto Image Injector";
 
-/** Hard cap for the saved reference image, before base64 expansion. */
+/** Hard cap for each saved reference image, before base64 expansion. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+/** Hard cap for the reference image library. */
+export const MAX_IMAGES = 20;
 
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
@@ -15,14 +18,19 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
 
 export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
 
-export interface InjectorState {
-  enabled: boolean;
-  hasImage: boolean;
-  filename: string | null;
-  mimeType: string | null;
+export interface InjectorImage {
+  id: string;
+  filename: string;
+  mimeType: string;
   sizeBytes: number;
   /** Small data URL used by the panel preview. */
   previewDataUrl: string | null;
+}
+
+export interface InjectorState {
+  enabled: boolean;
+  images: InjectorImage[];
+  maxImages: number;
   permissions: {
     interceptor: boolean;
   };
@@ -34,18 +42,25 @@ export type FrontendRequest =
   | { type: "set_enabled"; enabled: boolean }
   | {
       type: "upload_image";
+      requestId?: string;
       dataUrl: string;
       previewDataUrl?: string | null;
       filename?: string;
       mimeType?: string;
     }
-  | { type: "remove_image" };
+  | { type: "remove_image"; imageId: string };
 
 /** Messages sent from the backend to the frontend. */
 export type BackendMessage =
   | { type: "state"; state: InjectorState }
-  | { type: "injected"; filename: string }
-  | { type: "request_started"; operation: "upload" | "remove" | "toggle" }
+  | {
+      type: "injected";
+      filename: string;
+      imageId: string;
+      sourceFilename: string;
+    }
+  | { type: "upload_result"; requestId: string; ok: true; imageId: string }
+  | { type: "upload_result"; requestId: string; ok: false; error: string }
   | { type: "error"; message: string }
   | { type: "permissions"; interceptor: boolean };
 
