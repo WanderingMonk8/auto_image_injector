@@ -8,7 +8,7 @@ Build a small reference library, flip the switch on, and each message you submit
 
 - **Save up to 20 images** — PNG, JPG, WebP, GIF, or AVIF, up to 10 MB each.
 - **Random rotation** — each message uses the next image from a shuffled cycle, so every saved image is used once per cycle and the same image is not repeated back-to-back.
-- **Fresh filename per message** — every injected image gets a new random basename while keeping the selected file's extension.
+- **Fresh filename per message** — the entire basename is randomized on every injection, with no fixed prefix, while keeping the selected file's extension (for example `q7m2x9b4k1v8.png`).
 - **On/off switch** — injection is disabled by default and can be toggled at any time.
 - **Manage the library** — add multiple images at once, drag and drop, preview thumbnails, and remove individual images.
 - **Per-user storage** — each Lumiverse account keeps its own image library.
@@ -38,7 +38,7 @@ The extension registers a backend pre-generation interceptor. On every generatio
 1. Loads the current user's image library and on/off state.
 2. Finds the newest user chat turn in the assembled prompt.
 3. Picks the next image from a shuffled rotation cycle. Each saved image is used once per cycle, and the cycle reshuffles when exhausted.
-4. Generates a fresh random filename for the selected image, preserving its extension (for example `reference-8f3ac1b2d4.png`).
+4. Generates a fresh random filename for the selected image, preserving its extension (for example `q7m2x9b4k1v8.png`). The whole basename is random; there is no constant prefix.
 5. Appends the image as a multipart `image` part, labeled with that filename, to the user turn before the request reaches the LLM.
 
 If the prompt already contains the selected image, the interceptor advances to another image in the cycle instead of duplicating it.
@@ -105,6 +105,7 @@ Commit the built `dist/` files before publishing, because Lumiverse installs the
 
 ## Version history
 
+- **1.2.2** — Removed the fixed `reference-` prefix from injected filenames; the entire basename is now randomized per message while preserving the file extension.
 - **1.2.1** — Replaced direct frontend `crypto.randomUUID()` usage with `ctx.uuid.v4()` and a non-crypto fallback, fixing the blocked frontend capability error and HTTP/LAN compatibility.
 - **1.2.0** — Added a multi-image library (up to 20 images), random rotation through a shuffled cycle, multi-file uploads, per-image removal, and automatic migration of the previous single-image layout.
 - **1.1.0** — Added a fresh random filename for every injected image, preserving the saved image's extension, plus a panel label showing the most recent injected filename.

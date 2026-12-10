@@ -1,6 +1,6 @@
 {
   "name": "auto-image-injector",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "type": "module",
   "description": "Lumiverse extension that saves up to 20 reference images and rotates one into every outgoing user message.",

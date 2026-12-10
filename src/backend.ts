@@ -506,8 +506,14 @@ function extensionForImage(image: StoredImage): string {
 
 /** New random basename for every injection, preserving the selected image's extension. */
 function randomInjectedFilename(image: StoredImage): string {
-  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
-  return `reference-${id}.${extensionForImage(image)}`;
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let token = "";
+  for (let index = 0; index < bytes.length; index += 1) {
+    token += alphabet[bytes[index] % alphabet.length];
+  }
+  const length = 12 + (bytes[0] % 5);
+  return `${token.slice(0, length)}.${extensionForImage(image)}`;
 }
 
 async function handleInterceptor(
