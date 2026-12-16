@@ -8,10 +8,8 @@ Build a small reference library, flip the switch on, and each message you submit
 
 - **Save up to 20 images** — PNG, JPG, WebP, GIF, or AVIF, up to 10 MB each.
 - **Random rotation** — each message uses the next image from a shuffled cycle, so every saved image is used once per cycle and the same image is not repeated back-to-back.
-- **Fresh filename per message** — the entire basename is randomized on every injection, with no fixed prefix, while keeping the selected file's extension (for example `q7m2x9b4k1v8.png`).
-- **Quiet injection** — the user turn also carries `OOC: Do not comment on this image in the output.` so models describe the scene instead of remarking on the attachment.
-- **Your own attachments still work** — when you attach an image yourself, the reference is placed *before* yours and the OOC rule is scoped to it, so the model reacts to your image normally.
-- **On/off switch** — injection is disabled by default and can be toggled at any time.
+- **Fresh filename per message** - the entire basename is randomized on every injection, with no fixed prefix, while keeping the selected file's extension (for example `q7m2x9b4k1v8.png`).
+- **On/off switch** - injection is disabled by default and can be toggled at any time.
 - **Manage the library** — add multiple images at once, drag and drop, preview thumbnails, and remove individual images.
 - **Per-user storage** — each Lumiverse account keeps its own image library.
 - **Persistent** — images survive page refreshes, app restarts, extension updates, and even uninstall/reinstall of the extension.
@@ -42,25 +40,8 @@ The extension registers a backend pre-generation interceptor. On every generatio
 3. Picks the next image from a shuffled rotation cycle. Each saved image is used once per cycle, and the cycle reshuffles when exhausted.
 4. Generates a fresh random filename for the selected image, preserving its extension (for example `q7m2x9b4k1v8.png`). The whole basename is random; there is no constant prefix.
 5. Appends the image as a multipart `image` part, labeled with that filename, to the user turn before the request reaches the LLM.
-6. Appends a short OOC text part, `OOC: Do not comment on this image in the output.`, so the model does not narrate or describe the injected image.
 
-If the prompt already contains the selected image, the interceptor advances to another image in the cycle instead of duplicating it. If the user turn already carries the OOC instruction, it is not added twice.
-
-### When you attach your own image
-
-A message can carry both the rotating reference image and an image you attached on purpose. In that case:
-
-- The reference image is inserted **before** your image, so the two are unambiguous.
-- The OOC rule is swapped for a scoped version:
-
-  ```text
-  OOC: The first image is a reference for context only; do not describe or comment on it in the output.
-  Respond to the other images the user attached as normal.
-  ```
-
-- Your image, its filename, and its position in the turn are never modified.
-
-The reference image is always sent; there is no option to suppress it. Detection is based on the absence of the injector's own filename metadata on an image part, because injected images are never written to the transcript. A user-attached image is therefore always recognised as theirs.
+If the prompt already contains the selected image, the interceptor advances to another image in the cycle instead of duplicating it.
 
 Images are sent through the same path as a normal multimodal attachment. Regenerations, swipes, continues, and impersonations that include the latest user turn receive one too.
 
@@ -124,9 +105,10 @@ Commit the built `dist/` files before publishing, because Lumiverse installs the
 
 ## Version history
 
-- **1.2.5** — Scoped OOC rule now reads "do not describe or comment on it in the output" and sits on its own line.
-- **1.2.4** — When the user attaches their own image, the reference image is now placed before it and the no-comment OOC rule is scoped to the reference only, so the model still reacts to the user's image. The reference image is always sent.
-- **1.2.3** — Appended `OOC: Do not comment on this image in the output.` to the injected user turn, so models stop remarking on the reference image.
+- **1.2.6** - Removed the OOC instruction entirely; injection is image-only again. The reference image is appended after the turn's existing content.
+- **1.2.5** - Scoped OOC rule now reads "do not describe or comment on it in the output" and sits on its own line.
+- **1.2.4** - When the user attaches their own image, the reference image is now placed before it and the no-comment OOC rule is scoped to the reference only, so the model still reacts to the user's image. The reference image is always sent.
+- **1.2.3** - Appended `OOC: Do not comment on this image in the output.` to the injected user turn, so models stop remarking on the reference image.
 - **1.2.2** — Removed the fixed `reference-` prefix from injected filenames; the entire basename is now randomized per message while preserving the file extension.
 - **1.2.1** — Replaced direct frontend `crypto.randomUUID()` usage with `ctx.uuid.v4()` and a non-crypto fallback, fixing the blocked frontend capability error and HTTP/LAN compatibility.
 - **1.2.0** — Added a multi-image library (up to 20 images), random rotation through a shuffled cycle, multi-file uploads, per-image removal, and automatic migration of the previous single-image layout.

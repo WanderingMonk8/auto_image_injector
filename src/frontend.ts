@@ -363,7 +363,8 @@ export function setup(ctx: SpindleFrontendContext) {
   gallery.append(grid);
 
   const addTile = element("button", "aii-add-tile");
-  addTile.type = "button";  const addIcon = createSvg(
+  addTile.type = "button";
+  const addIcon = createSvg(
     '<path d="M12 5v14M5 12h14"/>',
     "aii-add-icon",
   );
@@ -381,7 +382,7 @@ export function setup(ctx: SpindleFrontendContext) {
 
   const note = element("div", "aii-note");
   note.textContent =
-    "Each message gets one rotated reference image plus a quiet OOC note. If you attach your own image, the reference is placed first and the note only covers it. Every injection uses a fresh random filename. Use a vision-capable model.";
+    "A random saved image is rotated into each model request. Every injection gets a fresh random filename. Use a vision-capable model.";
 
   root.append(hero, banner, toggleCard, countLabel, gallery, status, lastInjected, note);
   tab.root.replaceChildren(root);
@@ -720,9 +721,7 @@ export function setup(ctx: SpindleFrontendContext) {
       }
       case "injected": {
         lastInjectedImageId = message.imageId;
-        lastInjected.textContent = message.scopedForUserImage
-          ? `Last added "${message.sourceFilename}" as ${message.filename} - kept separate from your own attached image.`
-          : `Last injected "${message.sourceFilename}" as ${message.filename}`;
+        lastInjected.textContent = `Last injected "${message.sourceFilename}" as ${message.filename}`;
         lastInjected.hidden = false;
         renderGallery();
         break;

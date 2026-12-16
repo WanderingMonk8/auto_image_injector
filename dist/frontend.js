@@ -1,8 +1,6 @@
 // src/shared.ts
 var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 var MAX_IMAGES = 20;
-var SCOPED_INJECTION_PROMPT = `OOC: The first image is a reference for context only; do not describe or comment on it in the output.
-` + "Respond to the other images the user attached as normal.";
 var ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
@@ -341,7 +339,7 @@ function setup(ctx) {
   const lastInjected = element("div", "aii-last-injected");
   lastInjected.hidden = true;
   const note = element("div", "aii-note");
-  note.textContent = "Each message gets one rotated reference image plus a quiet OOC note. If you attach your own image, the reference is placed first and the note only covers it. Every injection uses a fresh random filename. Use a vision-capable model.";
+  note.textContent = "A random saved image is rotated into each model request. Every injection gets a fresh random filename. Use a vision-capable model.";
   root.append(hero, banner, toggleCard, countLabel, gallery, status, lastInjected, note);
   tab.root.replaceChildren(root);
   function baseStatus() {
@@ -615,7 +613,7 @@ function setup(ctx) {
       }
       case "injected": {
         lastInjectedImageId = message.imageId;
-        lastInjected.textContent = message.scopedForUserImage ? `Last added "${message.sourceFilename}" as ${message.filename} - kept separate from your own attached image.` : `Last injected "${message.sourceFilename}" as ${message.filename}`;
+        lastInjected.textContent = `Last injected "${message.sourceFilename}" as ${message.filename}`;
         lastInjected.hidden = false;
         renderGallery();
         break;
