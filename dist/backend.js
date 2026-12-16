@@ -3,6 +3,7 @@
 var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 var MAX_IMAGES = 20;
 var INJECTION_PROMPT = "OOC: Do not comment on this image in the output.";
+var SCOPED_INJECTION_PROMPT = "OOC: The first image is a reference for context only; do not describe or comment on it. Respond to the other images the user attached as normal.";
 var ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
@@ -415,7 +416,9 @@ async function handleInterceptor(messages, context) {
       if (part.type === "image")
         presentImages.add(part.data);
     }
-    const alreadyPrompted = parts.some((part) => part.type === "text" && part.text.trim() === INJECTION_PROMPT);
+    const hasUserImage = parts.some((part) => part.type === "image" && !("filename" in part));
+    const expectedPrompt = hasUserImage ? SCOPED_INJECTION_PROMPT : INJECTION_PROMPT;
+    const alreadyPrompted = parts.some((part) => part.type === "text" && (part.text.trim() === INJECTION_PROMPT || part.text.trim() === SCOPED_INJECTION_PROMPT));
     let chosen = null;
     let chosenBase64 = null;
     let repaired = false;
@@ -451,21 +454,29 @@ async function handleInterceptor(messages, context) {
       mime_type: isAllowedImageMimeType(chosen.mimeType) ? chosen.mimeType : "image/png",
       filename: injectedFilename
     };
-    const promptPart = { type: "text", text: INJECTION_PROMPT };
+    const promptPart = { type: "text", text: expectedPrompt };
+    const userImageIndex = parts.findIndex((part) => part.type === "image" && !("filename" in part));
+    const insertAt = hasUserImage && userImageIndex >= 0 ? userImageIndex : parts.length;
+    const withImage = [
+      ...parts.slice(0, insertAt),
+      imagePart,
+      ...parts.slice(insertAt)
+    ];
     const next = messages.slice();
     next[targetIndex] = {
       ...target,
-      content: alreadyPrompted ? [...parts, imagePart] : [...parts, imagePart, promptPart]
+      content: alreadyPrompted ? withImage : [...withImage, promptPart]
     };
     if (!context.isDryRun) {
       const payload = {
         type: "injected",
         filename: injectedFilename,
         imageId: chosen.id,
-        sourceFilename: chosen.filename
+        sourceFilename: chosen.filename,
+        scopedForUserImage: hasUserImage
       };
       spindle.sendToFrontend(payload, context.userId);
-      spindle.log.info(`Injected "${chosen.filename}" as "${injectedFilename}".`);
+      spindle.log.info(hasUserImage ? `Injected "${chosen.filename}" as "${injectedFilename}" alongside the user's own image (scoped OOC note).` : `Injected "${chosen.filename}" as "${injectedFilename}".`);
     }
     return next;
   } catch (error) {

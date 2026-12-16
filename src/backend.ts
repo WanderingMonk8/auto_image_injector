@@ -10,6 +10,7 @@ import {
   INJECTION_PROMPT,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
+  SCOPED_INJECTION_PROMPT,
   isAllowedImageMimeType,
   type BackendMessage,
   type FrontendRequest,
@@ -535,10 +536,20 @@ async function handleInterceptor(
       if (part.type === "image") presentImages.add(part.data);
     }
 
+    // Injected parts always carry our filename metadata. Any image without it
+    // was attached by the user (or another extension) and is meant to be seen.
+    const hasUserImage = parts.some(
+      (part) => part.type === "image" && !("filename" in (part as Record<string, unknown>)),
+    );
+
+    const expectedPrompt = hasUserImage ? SCOPED_INJECTION_PROMPT : INJECTION_PROMPT;
+
     // Respect the instruction if the turn already carries it (regeneration,
     // retry after a failed generation, or a duplicate interceptor pass).
     const alreadyPrompted = parts.some(
-      (part) => part.type === "text" && part.text.trim() === INJECTION_PROMPT,
+      (part) =>
+        part.type === "text" &&
+        (part.text.trim() === INJECTION_PROMPT || part.text.trim() === SCOPED_INJECTION_PROMPT),
     );
 
     let chosen: CachedImage | null = null;
@@ -584,12 +595,24 @@ async function handleInterceptor(
       // to the host and any future filename-aware transport.
       filename: injectedFilename,
     };
-    const promptPart = { type: "text" as const, text: INJECTION_PROMPT };
+    const promptPart = { type: "text" as const, text: expectedPrompt };
+
+    // When the user attached their own image, place the reference first so the
+    // scoped instruction ("the first image is reference only") stays accurate.
+    const userImageIndex = parts.findIndex(
+      (part) => part.type === "image" && !("filename" in (part as Record<string, unknown>)),
+    );
+    const insertAt = hasUserImage && userImageIndex >= 0 ? userImageIndex : parts.length;
+    const withImage = [
+      ...parts.slice(0, insertAt),
+      imagePart,
+      ...parts.slice(insertAt),
+    ];
 
     const next = messages.slice();
     next[targetIndex] = {
       ...target,
-      content: alreadyPrompted ? [...parts, imagePart] : [...parts, imagePart, promptPart],
+      content: alreadyPrompted ? withImage : [...withImage, promptPart],
     };
 
     if (!context.isDryRun) {
@@ -598,9 +621,14 @@ async function handleInterceptor(
         filename: injectedFilename,
         imageId: chosen.id,
         sourceFilename: chosen.filename,
+        scopedForUserImage: hasUserImage,
       };
       spindle.sendToFrontend(payload, context.userId);
-      spindle.log.info(`Injected "${chosen.filename}" as "${injectedFilename}".`);
+      spindle.log.info(
+        hasUserImage
+          ? `Injected "${chosen.filename}" as "${injectedFilename}" alongside the user's own image (scoped OOC note).`
+          : `Injected "${chosen.filename}" as "${injectedFilename}".`,
+      );
     }
 
     return next;

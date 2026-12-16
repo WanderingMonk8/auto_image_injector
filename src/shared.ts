@@ -14,6 +14,13 @@ export const MAX_IMAGES = 20;
  */
 export const INJECTION_PROMPT = "OOC: Do not comment on this image in the output.";
 
+/**
+ * Used when the user attached their own image to the same turn. The rule is
+ * scoped to the reference image only so the user's image can still be reacted to.
+ */
+export const SCOPED_INJECTION_PROMPT =
+  "OOC: The first image is a reference for context only; do not describe or comment on it. Respond to the other images the user attached as normal.";
+
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
@@ -64,6 +71,7 @@ export type BackendMessage =
       filename: string;
       imageId: string;
       sourceFilename: string;
+      scopedForUserImage: boolean;
     }
   | { type: "upload_result"; requestId: string; ok: true; imageId: string }
   | { type: "upload_result"; requestId: string; ok: false; error: string }
