@@ -19,7 +19,8 @@ export const INJECTION_PROMPT = "OOC: Do not comment on this image in the output
  * scoped to the reference image only so the user's image can still be reacted to.
  */
 export const SCOPED_INJECTION_PROMPT =
-  "OOC: The first image is a reference for context only; do not describe or comment on it. Respond to the other images the user attached as normal.";
+  "OOC: The first image is a reference for context only; do not describe or comment on it in the output.\n" +
+  "Respond to the other images the user attached as normal.";
 
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",

@@ -51,7 +51,13 @@ If the prompt already contains the selected image, the interceptor advances to a
 A message can carry both the rotating reference image and an image you attached on purpose. In that case:
 
 - The reference image is inserted **before** your image, so the two are unambiguous.
-- The OOC rule is swapped for a scoped version: `OOC: The first image is a reference for context only; do not describe or comment on it. Respond to the other images the user attached as normal.`
+- The OOC rule is swapped for a scoped version:
+
+  ```text
+  OOC: The first image is a reference for context only; do not describe or comment on it in the output.
+  Respond to the other images the user attached as normal.
+  ```
+
 - Your image, its filename, and its position in the turn are never modified.
 
 The reference image is always sent; there is no option to suppress it. Detection is based on the absence of the injector's own filename metadata on an image part, because injected images are never written to the transcript. A user-attached image is therefore always recognised as theirs.
@@ -118,6 +124,7 @@ Commit the built `dist/` files before publishing, because Lumiverse installs the
 
 ## Version history
 
+- **1.2.5** — Scoped OOC rule now reads "do not describe or comment on it in the output" and sits on its own line.
 - **1.2.4** — When the user attaches their own image, the reference image is now placed before it and the no-comment OOC rule is scoped to the reference only, so the model still reacts to the user's image. The reference image is always sent.
 - **1.2.3** — Appended `OOC: Do not comment on this image in the output.` to the injected user turn, so models stop remarking on the reference image.
 - **1.2.2** — Removed the fixed `reference-` prefix from injected filenames; the entire basename is now randomized per message while preserving the file extension.

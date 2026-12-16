@@ -1,6 +1,8 @@
 // src/shared.ts
 var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 var MAX_IMAGES = 20;
+var SCOPED_INJECTION_PROMPT = `OOC: The first image is a reference for context only; do not describe or comment on it in the output.
+` + "Respond to the other images the user attached as normal.";
 var ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
