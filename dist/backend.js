@@ -2,6 +2,7 @@
 // src/shared.ts
 var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 var MAX_IMAGES = 20;
+var INJECTION_PROMPT = "OOC: Do not comment on this image in the output.";
 var ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
@@ -414,6 +415,7 @@ async function handleInterceptor(messages, context) {
       if (part.type === "image")
         presentImages.add(part.data);
     }
+    const alreadyPrompted = parts.some((part) => part.type === "text" && part.text.trim() === INJECTION_PROMPT);
     let chosen = null;
     let chosenBase64 = null;
     let repaired = false;
@@ -449,8 +451,12 @@ async function handleInterceptor(messages, context) {
       mime_type: isAllowedImageMimeType(chosen.mimeType) ? chosen.mimeType : "image/png",
       filename: injectedFilename
     };
+    const promptPart = { type: "text", text: INJECTION_PROMPT };
     const next = messages.slice();
-    next[targetIndex] = { ...target, content: [...parts, imagePart] };
+    next[targetIndex] = {
+      ...target,
+      content: alreadyPrompted ? [...parts, imagePart] : [...parts, imagePart, promptPart]
+    };
     if (!context.isDryRun) {
       const payload = {
         type: "injected",

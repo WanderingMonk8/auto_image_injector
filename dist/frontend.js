@@ -339,7 +339,7 @@ function setup(ctx) {
   const lastInjected = element("div", "aii-last-injected");
   lastInjected.hidden = true;
   const note = element("div", "aii-note");
-  note.textContent = "A random saved image is rotated into each model request. Every injection gets a fresh random filename. Use a vision-capable model.";
+  note.textContent = "A random saved image is rotated into each model request, with an OOC note asking the model not to comment on it. Every injection gets a fresh random filename. Use a vision-capable model.";
   root.append(hero, banner, toggleCard, countLabel, gallery, status, lastInjected, note);
   tab.root.replaceChildren(root);
   function baseStatus() {

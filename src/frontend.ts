@@ -382,7 +382,7 @@ export function setup(ctx: SpindleFrontendContext) {
 
   const note = element("div", "aii-note");
   note.textContent =
-    "A random saved image is rotated into each model request. Every injection gets a fresh random filename. Use a vision-capable model.";
+    "A random saved image is rotated into each model request, with an OOC note asking the model not to comment on it. Every injection gets a fresh random filename. Use a vision-capable model.";
 
   root.append(hero, banner, toggleCard, countLabel, gallery, status, lastInjected, note);
   tab.root.replaceChildren(root);

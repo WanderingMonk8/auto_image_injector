@@ -8,6 +8,12 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 /** Hard cap for the reference image library. */
 export const MAX_IMAGES = 20;
 
+/**
+ * Text appended to the user turn alongside the injected image. Models otherwise
+ * tend to describe or remark on the image, which derails the scene.
+ */
+export const INJECTION_PROMPT = "OOC: Do not comment on this image in the output.";
+
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",

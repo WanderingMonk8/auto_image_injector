@@ -7,6 +7,7 @@ import type {
 
 import {
   ALLOWED_IMAGE_MIME_TYPES,
+  INJECTION_PROMPT,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
   isAllowedImageMimeType,
@@ -534,6 +535,12 @@ async function handleInterceptor(
       if (part.type === "image") presentImages.add(part.data);
     }
 
+    // Respect the instruction if the turn already carries it (regeneration,
+    // retry after a failed generation, or a duplicate interceptor pass).
+    const alreadyPrompted = parts.some(
+      (part) => part.type === "text" && part.text.trim() === INJECTION_PROMPT,
+    );
+
     let chosen: CachedImage | null = null;
     let chosenBase64: string | null = null;
     let repaired = false;
@@ -577,9 +584,13 @@ async function handleInterceptor(
       // to the host and any future filename-aware transport.
       filename: injectedFilename,
     };
+    const promptPart = { type: "text" as const, text: INJECTION_PROMPT };
 
     const next = messages.slice();
-    next[targetIndex] = { ...target, content: [...parts, imagePart] };
+    next[targetIndex] = {
+      ...target,
+      content: alreadyPrompted ? [...parts, imagePart] : [...parts, imagePart, promptPart],
+    };
 
     if (!context.isDryRun) {
       const payload: BackendMessage = {
